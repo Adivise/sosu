@@ -1,3 +1,5 @@
+import { ensureSafePlaylistId } from './playlistHandlers';
+
 export const getSettingsSnapshot = (deps) => {
   const {
     volume,
@@ -6,6 +8,7 @@ export const getSettingsSnapshot = (deps) => {
     repeat,
     discordRpcEnabled,
     widgetServerEnabled,
+    overlayServerEnabled,
     albumArtBlur,
     blurIntensity,
     accentColor,
@@ -28,6 +31,7 @@ export const getSettingsSnapshot = (deps) => {
     repeat,
     discordRpcEnabled,
     widgetServerEnabled,
+    overlayServerEnabled,
     albumArtBlur,
     blurIntensity,
     accentColor,
@@ -56,6 +60,7 @@ export const applySettingsFromData = ({ settings, setters, normalizeEqBands, ele
     setRepeat,
     setDiscordRpcEnabled,
     setWidgetServerEnabled,
+    setOverlayServerEnabled,
     setAlbumArtBlur,
     setBlurIntensity,
     setAccentColor,
@@ -90,6 +95,9 @@ export const applySettingsFromData = ({ settings, setters, normalizeEqBands, ele
       }, 500);
     }
   }
+  if (s.overlayServerEnabled !== undefined) {
+    setOverlayServerEnabled?.(false);
+  }
   if (s.albumArtBlur !== undefined) setAlbumArtBlur(s.albumArtBlur);
   if (s.blurIntensity !== undefined) setBlurIntensity(s.blurIntensity);
   if (s.accentColor !== undefined) setAccentColor(s.accentColor);
@@ -111,9 +119,10 @@ export const applySettingsFromData = ({ settings, setters, normalizeEqBands, ele
   if (s.sortDuration !== undefined) localStorage.setItem('sortDuration', s.sortDuration);
 };
 
-export const handleExportData = ({ settings, version }) => {
+export const handleExportData = ({ settings, playlists, version }) => {
   const exportData = {
     settings,
+    playlists,
     exportDate: new Date().toISOString(),
     version
   };
@@ -130,16 +139,35 @@ export const handleExportData = ({ settings, version }) => {
   URL.revokeObjectURL(url);
 };
 
-export const handleImportData = ({ event, applySettings }) => {
+export const handleImportData = ({ event, applySettings, setPlaylists }) => {
   const file = event.target.files[0];
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const importData = JSON.parse(e.target.result);
       if (importData.settings) {
         applySettings(importData.settings);
+      }
+      if (Array.isArray(importData.playlists)) {
+        const playlists = [];
+        for (const playlist of importData.playlists) {
+          if (!playlist || !Array.isArray(playlist.songs)) continue;
+          playlists.push({
+            ...playlist,
+            id: ensureSafePlaylistId(playlist.id, playlists)
+          });
+        }
+        setPlaylists(playlists);
+        if (window.electronAPI?.savePlaylist) {
+          for (const playlist of playlists) {
+            const result = await window.electronAPI.savePlaylist(playlist);
+            if (result?.success === false) {
+              throw new Error(result.error || 'Failed to save imported playlist');
+            }
+          }
+        }
       }
       alert('Data imported successfully!');
     } catch (error) {
@@ -151,13 +179,10 @@ export const handleImportData = ({ event, applySettings }) => {
   event.target.value = '';
 };
 
-export const getProfileData = ({ settings, version }) => {
-  return {
-    settings,
-    savedDate: new Date().toISOString(),
-    version
-  };
-};
+export const getProfileData = ({ settings, version }) => ({
+  settings,
+  ...(version ? { version } : {})
+});
 
 export const handleSaveProfile = async ({ profileName, profileData, electronAPI }) => {
   if (!profileName || !profileName.trim()) {
@@ -166,15 +191,10 @@ export const handleSaveProfile = async ({ profileName, profileData, electronAPI 
   }
 
   try {
-    if (electronAPI) {
-      const result = await electronAPI.profileSave(profileName, profileData);
-      if (!result.success) {
-        throw new Error(result.error);
-      }
-    } else {
-      localStorage.setItem(`sosu-profile-${profileName}`, JSON.stringify(profileData));
+    const result = await electronAPI.profileSave(profileName, profileData);
+    if (!result?.success) {
+      throw new Error(result?.error || 'Unknown error');
     }
-
     return true;
   } catch (error) {
     console.error('Error saving profile:', error);
@@ -185,28 +205,14 @@ export const handleSaveProfile = async ({ profileName, profileData, electronAPI 
 
 export const handleLoadProfile = async ({ profileName, electronAPI, applySettings }) => {
   try {
-    let profileData;
-
-    if (electronAPI) {
-      const result = await electronAPI.profileLoad(profileName);
-      if (!result.success) {
-        alert('Profile not found');
-        return false;
-      }
-      profileData = result.data;
-    } else {
-      const profileDataStr = localStorage.getItem(`sosu-profile-${profileName}`);
-      if (!profileDataStr) {
-        alert('Profile not found');
-        return false;
-      }
-      profileData = JSON.parse(profileDataStr);
+    const result = await electronAPI.profileLoad(profileName);
+    if (!result?.success || !result.data) {
+      alert('Profile not found');
+      return false;
     }
-
-    if (profileData.settings) {
-      applySettings(profileData.settings);
+    if (result.data.settings) {
+      applySettings(result.data.settings);
     }
-
     return true;
   } catch (error) {
     console.error('Error loading profile:', error);
@@ -217,13 +223,9 @@ export const handleLoadProfile = async ({ profileName, electronAPI, applySetting
 
 export const handleDeleteProfile = async ({ profileName, electronAPI }) => {
   try {
-    if (electronAPI) {
-      const result = await electronAPI.profileDelete(profileName);
-      if (!result.success) {
-        throw new Error(result.error);
-      }
-    } else {
-      localStorage.removeItem(`sosu-profile-${profileName}`);
+    const result = await electronAPI.profileDelete(profileName);
+    if (!result?.success) {
+      throw new Error(result?.error || 'Unknown error');
     }
     return true;
   } catch (error) {
@@ -235,38 +237,8 @@ export const handleDeleteProfile = async ({ profileName, electronAPI }) => {
 
 export const handleListProfiles = async ({ electronAPI }) => {
   try {
-    if (electronAPI) {
-      const result = await electronAPI.profileList();
-      return result.success ? result.profiles : [];
-    }
-
-    const profiles = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('sosu-profile-')) {
-        const profileName = key.replace('sosu-profile-', '');
-        try {
-          const data = JSON.parse(localStorage.getItem(key));
-          profiles.push({
-            name: profileName,
-            savedDate: data.savedDate || 'Unknown',
-            version: data.version || 'Unknown'
-          });
-        } catch (e) {
-          profiles.push({
-            name: profileName,
-            savedDate: 'Unknown',
-            version: 'Unknown'
-          });
-        }
-      }
-    }
-
-    return profiles.sort((a, b) => {
-      const dateA = new Date(a.savedDate);
-      const dateB = new Date(b.savedDate);
-      return dateB - dateA;
-    });
+    const result = await electronAPI.profileList();
+    return result?.success ? result.profiles : [];
   } catch (error) {
     console.error('Error listing profiles:', error);
     return [];
@@ -275,23 +247,12 @@ export const handleListProfiles = async ({ electronAPI }) => {
 
 export const handleExportProfile = async ({ profileName, electronAPI }) => {
   try {
-    let profileDataStr;
-
-    if (electronAPI) {
-      const result = await electronAPI.profileLoad(profileName);
-      if (!result.success) {
-        alert('Profile not found');
-        return;
-      }
-      profileDataStr = JSON.stringify(result.data, null, 2);
-    } else {
-      profileDataStr = localStorage.getItem(`sosu-profile-${profileName}`);
-      if (!profileDataStr) {
-        alert('Profile not found');
-        return;
-      }
+    const result = await electronAPI.profileLoad(profileName);
+    if (!result?.success || !result.data) {
+      alert('Profile not found');
+      return;
     }
-
+    const profileDataStr = JSON.stringify(result.data, null, 2);
     const dataBlob = new Blob([profileDataStr], { type: 'application/json' });
     const url = URL.createObjectURL(dataBlob);
     const link = document.createElement('a');

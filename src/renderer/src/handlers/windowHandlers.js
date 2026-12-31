@@ -2,9 +2,10 @@ export const createCloseRequestHandler = ({
   askBeforeClose,
   closeToTray,
   setShowCloseConfirmDialog,
-  electronAPI
+  electronAPI,
+  onBeforeQuit
 }) => {
-  return () => {
+  return async () => {
     if (askBeforeClose) {
       setShowCloseConfirmDialog(true);
       return;
@@ -14,6 +15,7 @@ export const createCloseRequestHandler = ({
     if (closeToTray) {
       electronAPI.appMinimizeToTray();
     } else {
+      try { await onBeforeQuit?.(); } catch (_) {}
       electronAPI.appQuit();
     }
   };
@@ -36,12 +38,13 @@ export const handleCloseConfirmMinimize = ({
   }
 };
 
-export const handleCloseConfirmQuit = ({
+export const handleCloseConfirmQuit = async ({
   dontAskAgain,
   setAskBeforeClose,
   setCloseToTray,
   setShowCloseConfirmDialog,
-  electronAPI
+  electronAPI,
+  onBeforeQuit
 }) => {
   if (dontAskAgain) {
     setAskBeforeClose(false);
@@ -49,6 +52,7 @@ export const handleCloseConfirmQuit = ({
   }
   setShowCloseConfirmDialog(false);
   if (electronAPI) {
+    try { await onBeforeQuit?.(); } catch (_) {}
     electronAPI.appQuit();
   }
 };

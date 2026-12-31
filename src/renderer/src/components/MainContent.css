@@ -7,8 +7,13 @@
   height: 100%;
   animation: slideFadeIn 0.34s cubic-bezier(.68,-0.55,.27,1.55);
   overflow: visible;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.app.no-album-blur .main-content {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Ensure content is above blur */
@@ -213,6 +218,24 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
+}
+
+.export-playlist-button {
+  padding: 8px 16px;
+  background-color: #1a1a1a;
+  color: #ffffff;
+  border: 1px solid #3e3e3e;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.export-playlist-button:hover {
+  background-color: #282828;
+  border-color: var(--accent-color);
+  color: var(--accent-color);
 }
 
 .rename-playlist-button:hover {

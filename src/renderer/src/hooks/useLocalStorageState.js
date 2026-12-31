@@ -25,6 +25,7 @@ export default function useLocalStorageState(key, defaultValue, options = {}) {
   });
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.__sosuFullResetting) return;
     try {
       localStorage.setItem(key, serializer(state));
     } catch (err) {

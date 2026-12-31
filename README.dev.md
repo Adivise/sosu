@@ -1,50 +1,62 @@
-# SOSU — Developer Guide
+# SOSU Developer Guide
 
-This document is for contributors and maintainers working on the SOSU codebase.
+SOSU is a desktop music player built with React, Vite, Rust, and Tauri v2.
 
-## Repo Layout (important folders)
-- `electron/` — main process and preload scripts for Electron.
-- `src/` — React application source:
-  - `src/components/` — UI components
-  - `src/hooks/` — custom React hooks
-  - `src/main/` — platform-specific helpers
-- `resources/` — icons, entitlements and other assets
-- `scripts/` — utilities (e.g., `sync-version.js`)
+## Requirements
 
-## Quick Setup
-```bash
+- Node.js 20 or later and npm
+- Rust stable toolchain
+- Platform dependencies required by Tauri: [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
+
+## Get started
+
+```sh
 git clone https://github.com/Adivise/sosu.git
 cd sosu
-npm install
+npm ci
 npm run dev
 ```
-- `npm run dev` starts the React dev server and launches Electron with hot reload.
-- Build: `npm run build` (frontend) then `npm run build:electron -- --<platform>` to package.
 
-## Useful Commands
-- `npm run dev` - development mode
-- `npm run build` - build static UI
-- `npm run build:electron` - package for target platform
-- `npm run sync-version` - sync package.json version with `src/version.js`
+`npm run dev` starts the Vite development server and the Tauri application.
 
-## Contributing Guidelines
-- Keep PRs small and focused (one feature or fix per PR).
-- Include short testing steps and screenshots when applicable.
-- Use descriptive commit messages and link related issues.
+## Project layout
 
-## Testing & Debugging
-- Use DevTools in the renderer window for console logs and UI inspection.
-- Many features log useful debug messages under `console.debug` when DevTools is open.
+- `src/renderer/` — React application and Vite entry points
+- `src/renderer/src/components/` — player, library, playlist, and settings UI
+- `src/renderer/src/handlers/` — renderer-side actions and data handling
+- `src-tauri/src/commands/` — Tauri commands exposed to the renderer
+- `src-tauri/src/services/` — scanning, storage, integrations, and background services
+- `src-tauri/src/protocol.rs` — local audio, image, and thumbnail protocol
+- `src-tauri/src/state.rs` — shared application state and data paths
+- `src-tauri/tauri.conf.json` — application, CSP, bundle, and updater configuration
+- `resources/` — application and game-mode icons
+- `.github/workflows/build.yml` — checks and tag-based release builds
+- `dist-renderer/` and `src-tauri/target/` — generated build output; do not edit by hand
 
-## Coding Style
-- UI is built with React functional components and hooks.
-- Prefer small, testable components and keep side effects in `useEffect` hooks.
+## Useful commands
 
-## Notes for Maintainers
-- User preferences are persisted with `useLocalStorageState` for most UI settings.
-- The audio visualizer/analyser is created in `PlayerBar.jsx` and dispatched via custom events for decoupling.
-- Large library handling is optimized via metadata caching (`saveSongsCache`).
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Run the Tauri app in development mode |
+| `npm run lint` | Lint renderer JavaScript and JSX |
+| `npm run build:web` | Build the renderer only |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | Run Rust tests |
+| `npm run build` | Build the Tauri app for the current platform |
+| `npm run build:win` | Build Windows NSIS and MSI bundles |
+| `npm run build:mac` | Build macOS DMG and app bundles |
+| `npm run build:linux` | Build Linux AppImage, Debian, and RPM bundles |
 
----
+Tauri runs `npm run build:web` automatically as the before-build command.
 
-If you need a developer checklist (lint, tests, CI) added here, tell me which tools you want included (ESLint, Prettier, GitHub Actions) and I will add a template and example workflow.
+## Release builds
+
+The workflow runs lint and Rust tests before publishing a release when a `v*` tag is pushed. It publishes Windows NSIS (`.exe`) and MSI (`.msi`) installers, macOS DMGs and `.app` updater archives (`.app.tar.gz`) for Apple Silicon and Intel, and Linux AppImage, Debian (`.deb`), and RPM (`.rpm`) packages.
+
+Updater artifacts require a signing key. Locally, set `TAURI_SIGNING_PRIVATE_KEY` and, when the key is password-protected, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. GitHub Actions reads repository secrets with those names. Keep the private key out of the repository, and ensure its public key matches `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
+
+## Development notes
+
+- Keep renderer UI changes in `src/renderer/` and native/platform work in `src-tauri/`.
+- The app reads local osu!stable and osu!lazer libraries; it does not download beatmaps.
+- The Widget Server exposes local API documentation at `http://localhost:3737/docs` while running.
+- Test changes with the narrowest relevant command, then run lint and Rust tests before submitting.

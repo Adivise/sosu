@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Folder, List } from 'lucide-react';
+import { toOsuUrl } from '../utils/mediaUrl';
 import './PreviewDetailsModal.css';
 
 // Preview-only, detailed beatmap metadata modal (theme-aware)
@@ -64,8 +65,12 @@ export default function PreviewDetailsModal({ isOpen, onClose, beatmapData, dura
     return '—';
   };
 
-  // Image source: prefer in-memory base64 when available (preview uses base64 often)
-  const imageSrc = beatmapData.backgroundBase64 ? `data:image/jpeg;base64,${beatmapData.backgroundBase64}` : (beatmapData.backgroundFilename ? `osu://${encodeURIComponent(beatmapData.backgroundFilename)}` : null);
+  // Image source: prefer direct osu:// file path, fallback to base64 if present
+  const imageSrc = beatmapData.backgroundFilePath
+    ? toOsuUrl(beatmapData.backgroundFilePath)
+    : (beatmapData.backgroundBase64
+      ? `data:image/jpeg;base64,${beatmapData.backgroundBase64}`
+      : (beatmapData.backgroundFilename ? toOsuUrl(beatmapData.backgroundFilename) : null));
 
   // Mode fallback: parser doesn't always populate mode, default to 0 (Standard)
   const MODE_NAMES = ['Standard', 'Taiko', 'Catch', 'Mania'];

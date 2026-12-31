@@ -9,11 +9,13 @@ const DataSettingsTab = ({
   onExportProfile,
   onExportData,
   onImportData,
+  onImportOsuCollections,
   onClose,
 }) => {
   const [profiles, setProfiles] = useState([]);
   const [newProfileName, setNewProfileName] = useState('');
   const [profileRefreshKey, setProfileRefreshKey] = useState(0);
+  const [importingCollections, setImportingCollections] = useState(false);
 
   useEffect(() => {
     const loadProfiles = async () => {
@@ -104,6 +106,23 @@ const DataSettingsTab = ({
 
           {/* Import/Export buttons */}
           <div className="profile-backup-actions">
+            {onImportOsuCollections && (
+              <button
+                className="settings-button primary"
+                disabled={importingCollections}
+                onClick={async () => {
+                  setImportingCollections(true);
+                  try {
+                    await onImportOsuCollections();
+                  } finally {
+                    setImportingCollections(false);
+                  }
+                }}
+                title="Import osu! collection.db as playlists"
+              >
+                <Upload size={16} /> {importingCollections ? 'Importing...' : 'Import osu! collection.db'}
+              </button>
+            )}
             {onExportData && (
               <button className="settings-button primary" onClick={onExportData} title="Export all settings to file">
                 <Download size={16} /> Export Profile

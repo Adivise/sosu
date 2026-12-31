@@ -1,3 +1,4 @@
+import './src/tauriBridge';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './src/index.css';

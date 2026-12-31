@@ -62,9 +62,9 @@
   gap: 12px;
   padding: 8px 12px;
   border-radius: 14px;
-  background: rgba(17, 17, 27, 0.22);
-  backdrop-filter: blur(26px) saturate(120%);
-  -webkit-backdrop-filter: blur(26px) saturate(120%);
+  background: rgba(17, 17, 27, 0.38);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
   border: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow: 0 6px 18px rgba(0,0,0,0.35);
   z-index: 60; /* slightly above other UI */

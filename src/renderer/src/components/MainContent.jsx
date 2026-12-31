@@ -3,6 +3,8 @@ import SearchBar from './SearchBar';
 import SongList from './SongList';
 import './MainContent.css';
 
+const textCollator = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 const MainContent = ({ 
   songs, 
   onSongSelect, 
@@ -29,12 +31,18 @@ const MainContent = ({
   onPreviewSelect = null,
   onClearPreview = null,
   onCreatePlaylist = null,
+  onExportPlaylist = null,
   highlightedSongId = null,
   playCounts = {},
-  nameFilter = ''
+  nameFilter = '',
+  osuFolderPath = null
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [ftsMatchIds, setFtsMatchIds] = useState(null);
+  const [modeFilter, setModeFilter] = useState('all');
+  const [bpmFilter, setBpmFilter] = useState({ min: '', max: '' });
+  const [starFilter, setStarFilter] = useState({ min: '', max: '' });
   const [sortBy, setSortBy] = useState(() => {
     const saved = localStorage.getItem('sortBy');
     return saved || 'none';
@@ -89,6 +97,30 @@ const MainContent = ({
     const timer = setTimeout(() => setDebouncedQuery(searchQuery), 150);
     return () => clearTimeout(timer);
   }, [searchQuery]);
+
+  // Query Rust SQLite FTS5 index when searching in the main songs view
+  useEffect(() => {
+    let cancelled = false;
+    const q = debouncedQuery.trim();
+    if (!q || currentView !== 'songs' || !osuFolderPath || !window.electronAPI?.searchSongsCache) {
+      setFtsMatchIds(null);
+      return;
+    }
+    window.electronAPI
+      .searchSongsCache(osuFolderPath, q, 5000)
+      .then((matches) => {
+        if (cancelled) return;
+        if (Array.isArray(matches) && matches.length > 0) {
+          setFtsMatchIds(new Set(matches.map((s) => s.id)));
+        } else {
+          setFtsMatchIds(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFtsMatchIds(null);
+      });
+    return () => { cancelled = true; };
+  }, [debouncedQuery, currentView, osuFolderPath]);
 
   // Determine a stable key for pagination per view (songs, favorites, most-played, playlist-<id>, etc.)
   const viewKey = React.useMemo(() => {
@@ -167,40 +199,68 @@ const MainContent = ({
       });
     }
 
-    // ✅ Apply search filter
+    // ✅ Filter by osu! game mode (0=osu, 1=taiko, 2=catch, 3=mania)
+    if (modeFilter !== 'all') {
+      const targetMode = Number(modeFilter);
+      result = result.filter(song => (typeof song.mode === 'number' ? song.mode : 0) === targetMode);
+    }
+
+    // ✅ Filter by BPM range
+    const minBpm = bpmFilter.min !== '' ? parseFloat(bpmFilter.min) : null;
+    const maxBpm = bpmFilter.max !== '' ? parseFloat(bpmFilter.max) : null;
+    if (minBpm !== null || maxBpm !== null) {
+      result = result.filter(song => {
+        const bpm = song.bpm ?? song.bpmMax ?? song.bpmMin;
+        if (typeof bpm !== 'number' || !Number.isFinite(bpm)) return false;
+        if (minBpm !== null && bpm < minBpm) return false;
+        if (maxBpm !== null && bpm > maxBpm) return false;
+        return true;
+      });
+    }
+
+    // ✅ Filter by Star Rating range
+    const minStar = starFilter.min !== '' ? parseFloat(starFilter.min) : null;
+    const maxStar = starFilter.max !== '' ? parseFloat(starFilter.max) : null;
+    if (minStar !== null || maxStar !== null) {
+      result = result.filter(song => {
+        const sr = song.starRating;
+        if (typeof sr !== 'number' || !Number.isFinite(sr)) return false;
+        if (minStar !== null && sr < minStar) return false;
+        if (maxStar !== null && sr > maxStar) return false;
+        return true;
+      });
+    }
+
+    // ✅ Apply search filter (prefer Rust SQLite FTS5 match set when available)
     if (debouncedQuery.trim()) {
-      const query = debouncedQuery.toLowerCase();
-      result = result.filter(song => 
-        (song.title || '').toLowerCase().includes(query) ||
-        (song.artist || '').toLowerCase().includes(query) ||
-        (song.folderName || '').toLowerCase().includes(query) ||
-        (song.album && song.album.toLowerCase().includes(query)) ||
-        (song.version || '').toLowerCase().includes(query)
-      );
+      if (ftsMatchIds && currentView === 'songs') {
+        result = result.filter(song => ftsMatchIds.has(song.id));
+      } else {
+        const query = debouncedQuery.toLowerCase();
+        result = result.filter(song => 
+          (song.title || '').toLowerCase().includes(query) ||
+          (song.artist || '').toLowerCase().includes(query) ||
+          (song.folderName || '').toLowerCase().includes(query) ||
+          (song.album && song.album.toLowerCase().includes(query)) ||
+          (song.version || '').toLowerCase().includes(query)
+        );
+      }
     }
 
     const allowSort = currentView !== 'recently-played' && currentView !== 'most-played';
 
     // ✅ Sorting by name (disabled on Recently/Most Played)
     if (allowSort && sortBy === 'az') {
-      result = [...result].sort((a, b) =>
-        (a.title || '').toLowerCase().localeCompare((b.title || '').toLowerCase())
-      );
+      result = [...result].sort((a, b) => textCollator.compare(a.title || '', b.title || ''));
     } else if (allowSort && sortBy === 'za') {
-      result = [...result].sort((a, b) =>
-        (b.title || '').toLowerCase().localeCompare((a.title || '').toLowerCase())
-      );
+      result = [...result].sort((a, b) => textCollator.compare(b.title || '', a.title || ''));
     }
 
     // ✅ Sorting by artist (new)
     if (allowSort && sortBy === 'artist-az') {
-      result = [...result].sort((a, b) =>
-        (a.artist || '').toLowerCase().localeCompare((b.artist || '').toLowerCase())
-      );
+      result = [...result].sort((a, b) => textCollator.compare(a.artist || '', b.artist || ''));
     } else if (allowSort && sortBy === 'artist-za') {
-      result = [...result].sort((a, b) =>
-        (b.artist || '').toLowerCase().localeCompare((a.artist || '').toLowerCase())
-      );
+      result = [...result].sort((a, b) => textCollator.compare(b.artist || '', a.artist || ''));
     }
 
     // ✅ Sorting by duration (disabled on Recently/Most Played)
@@ -234,18 +294,35 @@ const MainContent = ({
       });
     }
 
-    return result;
-  }, [songs, debouncedQuery, sortBy, sortDuration, songDurations, minDurationValue, durationFilter, currentView, modeSortIndex]);
+    // ✅ Sorting by source (osu!lazer vs osu!stable)
+    if (allowSort && (sortBy === 'source-lazer' || sortBy === 'source-stable')) {
+      const lazerFirst = sortBy === 'source-lazer';
+      result = [...result].sort((a, b) => {
+        const aLazer = a.source === 'osu-lazer' ? 1 : 0;
+        const bLazer = b.source === 'osu-lazer' ? 1 : 0;
+        if (aLazer !== bLazer) return lazerFirst ? bLazer - aLazer : aLazer - bLazer;
+        return textCollator.compare(a.title || '', b.title || '');
+      });
+    }
 
-  // Notify parent component when displayed songs change (with comparison to avoid unnecessary updates)
+    return result;
+  }, [songs, debouncedQuery, ftsMatchIds, modeFilter, bpmFilter, starFilter, sortBy, sortDuration, songDurations, minDurationValue, durationFilter, currentView, modeSortIndex]);
+
+  // Notify parent component when displayed songs change (allocation-free ID comparison)
   const prevFilteredSongsRef = useRef([]);
   useEffect(() => {
     if (onDisplayedSongsChange) {
-      // Check if songs actually changed (compare IDs)
-      const prevIds = prevFilteredSongsRef.current.map(s => s.id).join(',');
-      const currentIds = filteredSongs.map(s => s.id).join(',');
-      
-      if (prevIds !== currentIds) {
+      const prev = prevFilteredSongsRef.current;
+      let changed = prev.length !== filteredSongs.length;
+      if (!changed) {
+        for (let i = 0; i < filteredSongs.length; i++) {
+          if (prev[i]?.id !== filteredSongs[i]?.id) {
+            changed = true;
+            break;
+          }
+        }
+      }
+      if (changed) {
         onDisplayedSongsChange(filteredSongs);
         prevFilteredSongsRef.current = filteredSongs;
       }
@@ -293,9 +370,12 @@ const MainContent = ({
 
   // ✅ Loading state
   if (loading) {
+    const pct = typeof loadingProgress.percent === 'number' ? ` (${Math.round(loadingProgress.percent)}%)` : '';
     const progressText =
       loadingProgress.total > 0
-        ? `Loading metadata... ${loadingProgress.current} / ${loadingProgress.total} songs`
+        ? loadingProgress.stage === 'osu!lazer'
+          ? `Scanning osu!lazer...${pct} ${loadingProgress.current} / ${loadingProgress.total} ${loadingProgress.unit || 'songs'}`
+          : `Loading library...${pct} ${loadingProgress.current} / ${loadingProgress.total} songs`
         : 'Loading songs and metadata...';
     return (
       <div className="main-content">
@@ -345,6 +425,14 @@ const MainContent = ({
                   Rename
                 </button>
               )}
+              {/* export button for current playlist */}
+              <button
+                className="export-playlist-button"
+                onClick={() => onExportPlaylist && onExportPlaylist()}
+                title="Export Playlist"
+              >
+                Export
+              </button>
               <button
                 className="delete-playlist-button"
                 onClick={() => onDeletePlaylist(selectedPlaylistId)}
@@ -387,6 +475,101 @@ const MainContent = ({
             </div>
           )}
         </div>
+        {showAdvancedFilters && currentView !== 'recently-played' && currentView !== 'most-played' && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 10,
+              marginTop: 8,
+              padding: '8px 12px',
+              background: 'rgba(255,255,255,0.04)',
+              borderRadius: 8,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ opacity: 0.7, marginRight: 2 }}>Mode:</span>
+              {[
+                { id: 'all', label: 'All' },
+                { id: 0, label: 'osu!' },
+                { id: 1, label: 'Taiko' },
+                { id: 2, label: 'Catch' },
+                { id: 3, label: 'Mania' },
+              ].map((m) => (
+                <button
+                  key={String(m.id)}
+                  type="button"
+                  onClick={() => setModeFilter(m.id)}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: 6,
+                    border: '1px solid rgba(255,255,255,0.14)',
+                    background: modeFilter === m.id ? 'var(--accent-color, #ff66ab)' : 'transparent',
+                    color: modeFilter === m.id ? '#111' : '#fff',
+                    fontWeight: modeFilter === m.id ? 600 : 400,
+                    cursor: 'pointer',
+                    fontSize: 11,
+                  }}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ opacity: 0.7 }}>BPM:</span>
+              <input
+                type="number"
+                placeholder="Min"
+                value={bpmFilter.min}
+                onChange={(e) => setBpmFilter((p) => ({ ...p, min: e.target.value }))}
+                style={{ width: 58, padding: '3px 6px', borderRadius: 5, border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(0,0,0,0.25)', color: '#fff', fontSize: 11 }}
+              />
+              <span style={{ opacity: 0.5 }}>-</span>
+              <input
+                type="number"
+                placeholder="Max"
+                value={bpmFilter.max}
+                onChange={(e) => setBpmFilter((p) => ({ ...p, max: e.target.value }))}
+                style={{ width: 58, padding: '3px 6px', borderRadius: 5, border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(0,0,0,0.25)', color: '#fff', fontSize: 11 }}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ opacity: 0.7 }}>★ Stars:</span>
+              <input
+                type="number"
+                step="0.5"
+                placeholder="Min"
+                value={starFilter.min}
+                onChange={(e) => setStarFilter((p) => ({ ...p, min: e.target.value }))}
+                style={{ width: 54, padding: '3px 6px', borderRadius: 5, border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(0,0,0,0.25)', color: '#fff', fontSize: 11 }}
+              />
+              <span style={{ opacity: 0.5 }}>-</span>
+              <input
+                type="number"
+                step="0.5"
+                placeholder="Max"
+                value={starFilter.max}
+                onChange={(e) => setStarFilter((p) => ({ ...p, max: e.target.value }))}
+                style={{ width: 54, padding: '3px 6px', borderRadius: 5, border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(0,0,0,0.25)', color: '#fff', fontSize: 11 }}
+              />
+            </div>
+            {(modeFilter !== 'all' || bpmFilter.min !== '' || bpmFilter.max !== '' || starFilter.min !== '' || starFilter.max !== '') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModeFilter('all');
+                  setBpmFilter({ min: '', max: '' });
+                  setStarFilter({ min: '', max: '' });
+                }}
+                style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', cursor: 'pointer', fontSize: 11 }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="main-content-body">
@@ -489,4 +672,15 @@ const MainContent = ({
   );
 };
 
-export default MainContent;
+function areMainContentPropsEqual(prev, next) {
+  const keys = Object.keys(next);
+  if (keys.length !== Object.keys(prev).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (typeof next[k] === 'function' && typeof prev[k] === 'function') continue;
+    if (prev[k] !== next[k]) return false;
+  }
+  return true;
+}
+
+export default React.memo(MainContent, areMainContentPropsEqual);

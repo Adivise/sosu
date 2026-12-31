@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { Music, ExternalLink, Folder, Plus, ChevronRight, UserX, Info, PlayCircle } from 'lucide-react';
+import { toOsuUrl } from '../utils/mediaUrl';
 
 const ContextMenu = React.memo(({
   menuContainerEl,
@@ -37,7 +38,7 @@ const ContextMenu = React.memo(({
       <div className="context-menu-header">
         <div className="context-menu-thumb">
           {song.imageFile ? (
-            <img src={`osu://${encodeURIComponent(song.imageFile)}`} alt={song.title} />
+            <img src={toOsuUrl(song.imageFile, { thumb: true })} alt={song.title} />
           ) : (
             <div className="thumb-placeholder"><Music size={18} /></div>
           )}
@@ -87,18 +88,21 @@ const ContextMenu = React.memo(({
           <UserX size={14} className="menu-icon" /> Add to Artist Filter
         </button>
 
-        <div className="context-menu-sep" />
-
-        <button
-          className="context-menu-item context-menu-item-preview"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (typeof _handleOpenPreview === 'function') _handleOpenPreview(song);
-          }}
-          disabled={typeof _handleOpenPreview !== 'function'}
-        >
-          <PlayCircle size={14} className="menu-icon" /> Preview Beatmap
-        </button>
+        {song?.source !== 'osu-lazer' && (
+          <>
+            <div className="context-menu-sep" />
+            <button
+              className="context-menu-item context-menu-item-preview"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (typeof _handleOpenPreview === 'function') _handleOpenPreview(song);
+              }}
+              disabled={typeof _handleOpenPreview !== 'function'}
+            >
+              <PlayCircle size={14} className="menu-icon" /> Preview Beatmap
+            </button>
+          </>
+        )}
 
         <button
           className="context-menu-item"

@@ -20,6 +20,12 @@ declare global {
       // User Data APIs
       getUserData: () => Promise<any>;
       saveUserData: (data: any) => Promise<void>;
+      // Playlist persistence (one file per playlist inside sosu-playlists folder)
+      getPlaylists: () => Promise<any[]>;
+      savePlaylist: (playlist: any) => Promise<any>;
+      deletePlaylist: (playlistId: string) => Promise<any>;
+      // logging API (renderer -> main)
+      appendLog: (msg: string) => Promise<any>;
       // Preview-specific persistence (beatmap preview settings)
       getPreviewData: () => Promise<any>;
       savePreviewData: (data: any) => Promise<any>;
@@ -46,6 +52,15 @@ declare global {
       widgetUpdateNowPlaying: (data: any) => void;
       widgetSetVersion: (version: string) => Promise<any>;
       clearAllWidgets: () => Promise<{ success: boolean; message?: string; error?: string }>;
+      
+      // osu! Overlay Server APIs (tosu!-compatible)
+      overlayStartServer: (port?: number) => Promise<any>;
+      overlayStopServer: () => Promise<any>;
+      overlayGetStatus: () => Promise<{ running: boolean; osuAttached: boolean; port: number; url: string | null; dashboardUrl: string | null; overlaysDir: string }>;
+      overlayListInstalled: () => Promise<{ success: boolean; overlays: any[]; overlaysDir: string }>;
+      overlayListRemote: () => Promise<{ success: boolean; overlays?: any[]; error?: string }>;
+      overlayInstallRemote: (slug: string) => Promise<{ success: boolean; slug?: string; files?: number; error?: string }>;
+      overlayDelete: (slug: string) => Promise<{ success: boolean; error?: string }>;
       
       // External APIs
       openExternal: (url: string) => Promise<void>;

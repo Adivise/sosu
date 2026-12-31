@@ -285,6 +285,18 @@ const SearchBar = ({ searchQuery, onSearchChange, songs, showFilters = false, so
               >
                 Duration {getDurationSortIcon()}
               </button>
+              <button
+                className={`filter-chip ${sortBy === 'source-lazer' || sortBy === 'source-stable' ? 'active' : ''}`}
+                onClick={() => {
+                  if (sortBy === 'source-lazer') onSortChange('source-stable');
+                  else if (sortBy === 'source-stable') onSortChange('none');
+                  else onSortChange('source-lazer');
+                  onSortDurationChange('none');
+                }}
+                title="Cycle: osu!lazer first → osu!stable first → None"
+              >
+                {sortBy === 'source-lazer' ? 'Lazer ↑' : sortBy === 'source-stable' ? 'Stable ↑' : 'Source ◇'}
+              </button>
             </div>
             </>
         )}

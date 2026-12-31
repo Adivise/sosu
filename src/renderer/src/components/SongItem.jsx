@@ -4,10 +4,11 @@ import { Pause, Music, Plus, X, Heart, Image, Link } from 'lucide-react';
 import PlaylistMenu from './PlaylistMenu';
 import PreviewDuplicatesMenu from './PreviewDuplicatesMenu';
 import ContextMenu from './ContextMenu';
+import { toOsuUrl } from '../utils/mediaUrl';
 import './SongItem.css';
 
 // abbreviations used for mode badges
-const MODE_NAMES = ['Std', 'Taiko', 'Catch', 'Mania'];
+const MODE_NAMES = ['Standard', 'Taiko', 'Catch', 'Mania'];
 // load real osu mode icons from resources
 import osuIcon from '../../../../resources/icons/modes/osu.svg';
 import taikoIcon from '../../../../resources/icons/modes/taiko.svg';
@@ -538,7 +539,7 @@ const SongItem = ({ song, pageIndex = 0, index, isPlaying, isSelected, isHighlig
 
   return (
     <div
-      className={`song-item ${entering ? 'entering' : ''} ${isPlaying ? 'playing' : ''} ${isSelected ? 'selected' : ''} ${contextMenuVisible ? 'context-active' : ''} ${isHighlighted ? 'highlighted' : ''} ${isMostPlayed ? 'has-plays' : ''}`}
+      className={`song-item ${entering ? 'entering' : ''} ${isPlaying ? 'playing' : ''} ${isSelected ? 'selected' : ''} ${contextMenuVisible ? 'context-active' : ''} ${isHighlighted ? 'highlighted' : ''} ${isMostPlayed ? 'has-plays' : ''} ${song.source === 'osu-lazer' ? 'lazer-song' : ''}`}
       data-song-id={song.id}
       onClick={handleClick}
       onContextMenu={handleContextMenu}
@@ -634,7 +635,7 @@ const SongItem = ({ song, pageIndex = 0, index, isPlaying, isSelected, isHighlig
           {song.imageFile ? (
             <>
               <img 
-                src={`osu://${encodeURIComponent(song.imageFile)}`} 
+                src={toOsuUrl(song.imageFile, { thumb: true })} 
                 alt={song.title}
                 loading="lazy"
                 onError={(e) => {

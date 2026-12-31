@@ -7,6 +7,7 @@ import BeatmapViewerProgress from './BeatmapViewerProgress';
 import BeatmapViewerTimeline from './BeatmapViewerTimeline';
 import PreviewDetailsModal from './PreviewDetailsModal';
 import usePlayfieldRenderer from '../hooks/usePlayfieldRenderer';
+import { toOsuUrl } from '../utils/mediaUrl';
 import './BeatmapViewer.css';
 import './DifficultyDropdown.css';
 
@@ -540,31 +541,47 @@ const BeatmapViewer = ({ beatmapData, onReady, onAssetStatusChange }) => {
     console.log('[PreviewPlayer] Loading assets...');
     console.log('[PreviewPlayer] beatmapData keys:', Object.keys(beatmapData));
     console.log('[PreviewPlayer] audioFilename:', beatmapData.audioFilename);
-    console.log('[PreviewPlayer] Has audioBase64:', !!beatmapData.audioBase64);
-    console.log('[PreviewPlayer] Has backgroundBase64:', !!beatmapData.backgroundBase64);
+    console.log('[PreviewPlayer] Has audioFilePath:', !!beatmapData.audioFilePath);
+    console.log('[PreviewPlayer] Has backgroundFilePath:', !!beatmapData.backgroundFilePath);
 
-    // Convert audio from base64
-    if (beatmapData.audioBase64) {
+    let createdAudioBlobUrl = null;
+    let createdBgBlobUrl = null;
+
+    // Load audio via osu:// protocol (or fallback to base64 if present)
+    if (beatmapData.audioFilePath) {
+      const url = toOsuUrl(beatmapData.audioFilePath);
+      console.log('[PreviewPlayer] Audio URL created (protocol):', url);
+      setAudioUrl(url);
+    } else if (beatmapData.audioBase64) {
       console.log('[PreviewPlayer] Converting audio from base64...');
       const audioBytes = Uint8Array.from(atob(beatmapData.audioBase64), c => c.charCodeAt(0));
       const audioBlob = new Blob([audioBytes], { type: 'audio/mpeg' });
       const url = URL.createObjectURL(audioBlob);
-      console.log('[PreviewPlayer] Audio URL created:', url);
+      createdAudioBlobUrl = url;
+      console.log('[PreviewPlayer] Audio URL created (blob):', url);
       setAudioUrl(url);
-      // audioReady will be set when <audio> fires 'loadedmetadata'
     } else {
       // no audio => mark ready immediately
       setAudioReady(true);
       if (onAssetStatusChange) onAssetStatusChange({ objects: objectsReady, audio: true, background: bgReady });
     }
 
-    // Convert background from base64
-    if (beatmapData.backgroundBase64) {
+    // Load background via osu:// protocol (or fallback to base64 if present)
+    let resolvedBgUrl = null;
+    if (beatmapData.backgroundFilePath) {
+      resolvedBgUrl = toOsuUrl(beatmapData.backgroundFilePath);
+      console.log('[PreviewPlayer] Background URL created (protocol):', resolvedBgUrl);
+    } else if (beatmapData.backgroundBase64) {
       console.log('[PreviewPlayer] Converting background from base64...');
       const bgBytes = Uint8Array.from(atob(beatmapData.backgroundBase64), c => c.charCodeAt(0));
       const bgBlob = new Blob([bgBytes], { type: 'image/jpeg' });
-      const url = URL.createObjectURL(bgBlob);
-      console.log('[PreviewPlayer] Background URL created:', url);
+      resolvedBgUrl = URL.createObjectURL(bgBlob);
+      createdBgBlobUrl = resolvedBgUrl;
+      console.log('[PreviewPlayer] Background URL created (blob):', resolvedBgUrl);
+    }
+
+    if (resolvedBgUrl) {
+      const url = resolvedBgUrl;
       setBackgroundUrl(url);
 
       // eager-check that background image loads successfully (with extra safeguards)
@@ -608,8 +625,8 @@ const BeatmapViewer = ({ beatmapData, onReady, onAssetStatusChange }) => {
 
     // no hitsounds: keep only audio/background cleanup
     return () => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
-      if (backgroundUrl) URL.revokeObjectURL(backgroundUrl);
+      if (createdAudioBlobUrl) URL.revokeObjectURL(createdAudioBlobUrl);
+      if (createdBgBlobUrl) URL.revokeObjectURL(createdBgBlobUrl);
       if (bgTimer) { clearTimeout(bgTimer); bgTimer = null; }
     };
   }, [beatmapData]);
@@ -768,8 +785,8 @@ const BeatmapViewer = ({ beatmapData, onReady, onAssetStatusChange }) => {
 
   // notify parent when all required assets are ready and expose preview-ready state
   useEffect(() => {
-    const needAudio = Boolean(beatmapData?.audioBase64);
-    const needBg = Boolean(beatmapData?.backgroundBase64);
+    const needAudio = Boolean(beatmapData?.audioFilePath || beatmapData?.audioBase64);
+    const needBg = Boolean(beatmapData?.backgroundFilePath || beatmapData?.backgroundBase64);
     const okAudio = needAudio ? audioReady : true;
     const okBg = needBg ? bgReady : true;
     const okObjects = objectsReady;

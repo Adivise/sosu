@@ -1,43 +1,33 @@
 {
   "name": "sosu",
-  "version": "2.9.0",
-  "description": "A modern, feature-rich music player for osu! beatmaps with 50+ features including Discord Rich Presence, 10-band EQ, OBS widgets, playlists, and Spotify-inspired UI. Built with Electron & React.",
+  "version": "3.0.0",
+  "description": "A modern, feature-rich music player for osu! beatmaps with 50+ features including Discord Rich Presence, 10-band EQ, OBS widgets, playlists, and Spotify-inspired UI. Built with Tauri v2, Rust & React.",
   "author": "Adivise",
-  "main": "out/main/main.js",
   "scripts": {
-    "sync-version": "node src/sync-version.js",
-    "dev": "electron-vite dev",
-    "start": "npm run build && electron-vite .",
-    "clean": "npx rimraf out dist",
-    "build": "npm run clean && npm run sync-version && npx electron-vite build",
-    "build:win": "npm run build && electron-builder --win",
-    "build:exe": "npm run build && electron-builder --win portable",
-    "build:mac": "npm run build && electron-builder --mac",
-    "build:linux": "npm run build && electron-builder --linux",
+    "dev": "tauri dev",
+    "dev:web": "vite",
+    "clean": "npx rimraf dist-renderer",
+    "build": "tauri build",
+    "build:web": "vite build",
+    "build:win": "tauri build --bundles nsis,msi",
+    "build:mac": "tauri build --bundles dmg,app",
+    "build:linux": "tauri build --bundles appimage,deb,rpm",
+    "tauri": "tauri",
     "lint": "eslint \"src/renderer/**/*.{js,jsx}\""
   },
   "dependencies": {
-    "@electron-toolkit/utils": "^4.0.0",
-    "discord-rpc": "^4.0.1",
-    "electron-updater": "^6.6.2",
+    "@tauri-apps/api": "^2.13.0",
     "lucide-react": "^0.294.0",
-    "music-metadata": "^7.14.0",
-    "osu-classes": "^3.1.0",
-    "osu-parsers": "^4.1.7",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "react-router-dom": "^6.20.0",
-    "ws": "^8.19.0"
+    "react-dom": "^18.2.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@vitejs/plugin-react": "^5.1.2",
-    "electron": "^28.0.0",
-    "electron-builder": "^24.9.1",
-    "electron-vite": "^5.0.0",
     "eslint": "^8.57.0",
     "eslint-plugin-react": "^7.37.0",
     "eslint-plugin-react-hooks": "^5.0.0",
-    "terser": "^5.44.1"
+    "vite": "^6.4.6"
   },
   "browserslist": {
     "production": [

@@ -1,9 +1,8 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import useLocalStorageState from './useLocalStorageState';
 
 export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
   const [songs, setSongs] = useState([]);
-  const [songsCache, setSongsCache] = useState({});
   const [songDurations, setSongDurations] = useState({});
   const [osuFolderPath, setOsuFolderPath] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -16,6 +15,40 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
   // Refs for tracking counting cooldowns within session
   const playCountTrackedRef = useRef(new Set());
   const lastPlayTsRef = useRef({});
+  const watcherBusyRef = useRef(false);
+
+  // Watch osu! Songs folder for real-time beatmap additions/removals
+  useEffect(() => {
+    if (!osuFolderPath || !window.electronAPI?.watchOsuFolder) return;
+
+    window.electronAPI.watchOsuFolder(osuFolderPath).catch(() => {});
+
+    if (window.electronAPI.onSongsFolderChanged) {
+      window.electronAPI.removeSongsFolderChangedListener?.();
+      window.electronAPI.onSongsFolderChanged(async (payload) => {
+        const changedPath = payload?.folderPath || osuFolderPath;
+        if (changedPath !== osuFolderPath || watcherBusyRef.current) return;
+        watcherBusyRef.current = true;
+        try {
+          const result = await window.electronAPI.scanOsuFolder(osuFolderPath, false, scanAllMaps);
+          if (result?.success && result.songs) {
+            setSongs(result.songs);
+            const durations = {};
+            result.songs.forEach(song => { if (song.duration) durations[song.id] = song.duration; });
+            setSongDurations(durations);
+          }
+        } catch (e) {
+          console.error('[useSongs] auto-rescan after folder change failed', e);
+        } finally {
+          watcherBusyRef.current = false;
+        }
+      });
+    }
+
+    return () => {
+      window.electronAPI?.removeSongsFolderChangedListener?.();
+    };
+  }, [osuFolderPath, scanAllMaps]);
 
   const clearScanProgressListener = useCallback(() => {
     if (window.electronAPI?.removeScanProgressListener) {
@@ -87,54 +120,100 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
     }
   }, [clearScanProgressListener]);
 
+  const restorePendingSong = useCallback((songsList) => {
+    if (!window._pendingSongRestore || typeof onRestorePendingSong !== 'function') return;
+    const pending = window._pendingSongRestore;
+    if (!pending?.song || !Array.isArray(songsList) || songsList.length === 0) {
+      delete window._pendingSongRestore;
+      return;
+    }
+
+    const target = pending.song;
+    const restoredSong =
+      songsList.find((s) => target.id && s.id === target.id) ||
+      songsList.find(
+        (s) =>
+          target.folderPath &&
+          target.audioFile &&
+          s.folderPath === target.folderPath &&
+          s.audioFile === target.audioFile
+      ) ||
+      songsList.find(
+        (s) =>
+          target.title &&
+          s.title === target.title &&
+          (!target.artist || s.artist === target.artist)
+      );
+
+    delete window._pendingSongRestore;
+    if (restoredSong) {
+      try {
+        onRestorePendingSong(
+          { ...restoredSong, mode: target.mode ?? restoredSong.mode ?? 0 },
+          pending.playbackState || {}
+        );
+      } catch (e) {
+        console.warn('[useSongs] failed to restore pending song', e);
+      }
+    }
+  }, [onRestorePendingSong]);
+
   const loadSongs = useCallback(async (folderPath, forceScan = false, showLoading = false) => {
     if (!window.electronAPI || !folderPath) return;
 
     const cacheKey = folderPath;
     let hasValidCache = false;
+    let cachedSongs = null;
 
     if (!forceScan) {
-      if (songsCache[cacheKey] && songsCache[cacheKey].songs && songsCache[cacheKey].songs.length > 0) {
-        hasValidCache = true;
-      } else {
-        try {
-          const backendCache = await window.electronAPI.getSongsCache();
-          if (backendCache && backendCache[cacheKey] && backendCache[cacheKey].songs && backendCache[cacheKey].songs.length > 0) {
-            hasValidCache = true;
-            setSongsCache(backendCache);
-            setSongs(backendCache[cacheKey].songs);
-            setSongDurations(backendCache[cacheKey].durations || {});
-            setOsuFolderPath(folderPath);
-            // still do an incremental scan in background
-          }
-        } catch (e) {
-          // ignore
+      try {
+        const backendCache = await window.electronAPI.getSongsCache();
+        if (backendCache && backendCache[cacheKey] && backendCache[cacheKey].songs && backendCache[cacheKey].songs.length > 0) {
+          hasValidCache = true;
+          cachedSongs = backendCache[cacheKey].songs;
+          setSongs(cachedSongs);
+          setSongDurations(backendCache[cacheKey].durations || {});
+          setOsuFolderPath(folderPath);
+          restorePendingSong(cachedSongs);
         }
+      } catch (e) {
+        // ignore
       }
 
-      if (hasValidCache && songsCache[cacheKey]) {
+      if (hasValidCache) {
         setOsuFolderPath(folderPath);
-        setTimeout(async () => {
+        if (showLoading) {
+          setLoading(true);
           try {
-            // If caller requested to show loading during this incremental sync, enable it
-            if (showLoading && !loading) setLoading(true);
             const result = await window.electronAPI.scanOsuFolder(folderPath, false, scanAllMaps);
             if (result?.success && result.songs) {
               setSongs(result.songs);
               const durations = {};
               result.songs.forEach(song => { if (song.duration) durations[song.id] = song.duration; });
               setSongDurations(durations);
-              setSongsCache(prev => ({
-                ...prev,
-                [cacheKey]: { songs: result.songs, durations }
-              }));
+              restorePendingSong(result.songs);
             }
           } catch (e) {
-            console.error('[useSongs] background scan failed', e);
+            console.error('[useSongs] incremental scan failed', e);
           } finally {
-            if (showLoading) setLoading(false);
+            setLoading(false);
           }
-        }, 100);
+        } else {
+          setTimeout(async () => {
+            try {
+              const result = await window.electronAPI.scanOsuFolder(folderPath, false, scanAllMaps);
+              if (result?.success && result.songs) {
+                setSongs(result.songs);
+                const durations = {};
+                result.songs.forEach(song => { if (song.duration) durations[song.id] = song.duration; });
+                setSongDurations(durations);
+                restorePendingSong(result.songs);
+              }
+            } catch (e) {
+              console.error('[useSongs] background scan failed', e);
+            }
+          }, 100);
+        }
         return;
       }
     }
@@ -157,41 +236,12 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
         result.songs.forEach(song => { if (song.duration) durations[song.id] = song.duration; });
         setSongDurations(durations);
 
-        // Restore pending song if available (null-safe)
-        if (window._pendingSongRestore && typeof onRestorePendingSong === 'function') {
-          const pending = window._pendingSongRestore;
-          // validate pending payload before using
-          if (pending && pending.song && pending.song.id && Array.isArray(result.songs)) {
-            const restoredSong = result.songs.find(s => s.id === pending.song.id);
-            if (restoredSong) {
-              try {
-                setTimeout(() => {
-                  onRestorePendingSong(restoredSong, pending.playbackState);
-                  delete window._pendingSongRestore;
-                }, 100);
-              } catch (e) { delete window._pendingSongRestore; }
-            } else {
-              delete window._pendingSongRestore;
-            }
-          } else {
-            // malformed pending payload — drop it
-            delete window._pendingSongRestore;
-          }
-        }
+        restorePendingSong(result.songs);
 
-        if (!result.fromCache) {
-          setSongsCache(prev => {
-            const newCache = {
-              ...prev,
-              [cacheKey]: { songs: result.songs, durations }
-            };
-            if (window.electronAPI?.saveSongsCache) {
-              window.electronAPI.saveSongsCache(newCache).catch(err => console.error('Error saving songs cache:', err));
-            }
-            return newCache;
-          });
-        } else {
-          setSongsCache(prev => ({ ...prev, [cacheKey]: { songs: result.songs, durations } }));
+        if (!result.fromCache && window.electronAPI?.saveSongsCache) {
+          window.electronAPI
+            .saveSongsCache({ [cacheKey]: { songs: result.songs, durations } })
+            .catch(err => console.error('Error saving songs cache:', err));
         }
       }
     } catch (err) {
@@ -204,7 +254,7 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
 
     // Return scan result for caller inspection
     return result;
-  }, [scanAllMaps, songsCache, _attachProgressListener, loading, clearScanProgressListener, onRestorePendingSong]);
+  }, [scanAllMaps, _attachProgressListener, loading, clearScanProgressListener, onRestorePendingSong]);
 
   const selectFolder = useCallback(async () => {
     if (!window.electronAPI) {
@@ -238,7 +288,6 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
 
     setLoading(true);
     setSongs([]);
-    setSongsCache({});
     setSongDurations({});
     setLoadingProgress({ current: 0, total: 0 });
 
@@ -268,14 +317,7 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
     setSongs([]);
     setSongDurations({});
     try { localStorage.removeItem('osuFolderPath'); } catch (e) {}
-    if (osuFolderPath) {
-      setSongsCache(prev => {
-        const newCache = { ...prev };
-        delete newCache[osuFolderPath];
-        return newCache;
-      });
-    }
-  }, [osuFolderPath]);
+  }, []);
 
   const clearPlayCounts = useCallback(() => setPlayCounts({}), [setPlayCounts]);
   const clearRecentlyPlayed = useCallback(() => setRecentlyPlayed([]), [setRecentlyPlayed]);
@@ -283,8 +325,6 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
   return {
     songs,
     setSongs,
-    songsCache,
-    setSongsCache,
     songDurations,
     setSongDurations,
     osuFolderPath,

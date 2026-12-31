@@ -5,6 +5,7 @@ const DEFAULTS = {
   repeat: false,
   minDurationValue: 60,
   itemsPerPage: 50,
+  crossfadeDuration: 8,
   albumArtBlur: true,
   blurIntensity: 60,
   accentColor: '#1db954',
@@ -16,8 +17,7 @@ const DEFAULTS = {
   dedupeTitlesEnabled: false,
   vuEnabled: true,
   closeToTray: true,
-  askBeforeClose: true,
-  hardwareAcceleration: true
+  askBeforeClose: true
 };
 
 const clearLocalStorageKeys = (keys) => {
@@ -38,6 +38,7 @@ export const resetSettingsToDefaults = async (deps) => {
     setOsuFolderPath: _setOsuFolderPath,
     setDiscordRpcEnabled,
     setWidgetServerEnabled,
+    setOverlayServerEnabled,
     setEqBands,
     setAlbumArtBlur,
     setBlurIntensity,
@@ -50,6 +51,7 @@ export const resetSettingsToDefaults = async (deps) => {
     setDurationFilter,
     setMinDurationValue,
     setItemsPerPage,
+    setCrossfadeDuration,
     setHiddenArtists,
     setNameFilter,
     setNameFilterMode,
@@ -63,8 +65,7 @@ export const resetSettingsToDefaults = async (deps) => {
     setSelectedPlaylistId: _setSelectedPlaylistId,
     setCurrentView: _setCurrentView,
     setCloseToTray,
-    setAskBeforeClose,
-    setHardwareAcceleration
+    setAskBeforeClose
   } = deps || {};
 
   try {
@@ -72,6 +73,12 @@ export const resetSettingsToDefaults = async (deps) => {
       const running = await electronAPI.widgetIsRunning();
       if (running && electronAPI.widgetStopServer) {
         await electronAPI.widgetStopServer();
+      }
+    }
+    if (electronAPI?.overlayGetStatus) {
+      const st = await electronAPI.overlayGetStatus();
+      if (st?.running && electronAPI.overlayStopServer) {
+        await electronAPI.overlayStopServer();
       }
     }
 
@@ -86,6 +93,7 @@ export const resetSettingsToDefaults = async (deps) => {
       'accentColor',
       'showSongBadges',
       'itemsPerPage',
+      'crossfadeDuration',
       'sortBy',
       'sortDuration',
       'searchHistory',
@@ -108,6 +116,7 @@ export const resetSettingsToDefaults = async (deps) => {
     setRepeat?.(DEFAULTS.repeat);
     setDiscordRpcEnabled?.(false);
     setWidgetServerEnabled?.(false);
+    setOverlayServerEnabled?.(false);
     setEqBands?.(DEFAULT_EQ_BANDS);
     setAlbumArtBlur?.(DEFAULTS.albumArtBlur);
     setBlurIntensity?.(DEFAULTS.blurIntensity);
@@ -117,6 +126,7 @@ export const resetSettingsToDefaults = async (deps) => {
     setDurationFilter?.({ min: 0, max: Infinity });
     setMinDurationValue?.(DEFAULTS.minDurationValue);
     setItemsPerPage?.(DEFAULTS.itemsPerPage);
+    setCrossfadeDuration?.(DEFAULTS.crossfadeDuration);
     setHiddenArtists?.(DEFAULTS.hiddenArtists);
     setNameFilter?.(DEFAULTS.nameFilter);
     setNameFilterMode?.(DEFAULTS.nameFilterMode);
@@ -124,21 +134,37 @@ export const resetSettingsToDefaults = async (deps) => {
     setDedupeTitlesEnabled?.(DEFAULTS.dedupeTitlesEnabled);
     setCloseToTray?.(DEFAULTS.closeToTray);
     setAskBeforeClose?.(DEFAULTS.askBeforeClose);
-    setHardwareAcceleration?.(DEFAULTS.hardwareAcceleration);
   } catch (err) {
     console.error('[Reset] Failed to reset settings to defaults:', err);
   }
 };
 
 export const resetFullToDefaults = async (deps) => {
-  const { electronAPI } = deps || {};
+  const { electronAPI, saveTimerRef, pendingSaveRef } = deps || {};
+
+  if (!electronAPI?.appFullReset) {
+    throw new Error('Full reset is unavailable.');
+  }
+
+  window.__sosuFullResetting = true;
+  if (saveTimerRef?.current) {
+    clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+  }
+  if (pendingSaveRef) {
+    pendingSaveRef.current = null;
+  }
 
   try {
-    try { localStorage.clear(); } catch (e) {}
-    if (electronAPI?.appFullReset) {
-      await electronAPI.appFullReset();
+    const result = await electronAPI.appFullReset();
+    if (result?.success === false) {
+      throw new Error(result.error || 'Full reset failed.');
     }
+    try { localStorage.clear(); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+    window.location.reload();
   } catch (err) {
-    console.error('[Reset] Failed to full reset:', err);
+    window.__sosuFullResetting = false;
+    throw err;
   }
 };

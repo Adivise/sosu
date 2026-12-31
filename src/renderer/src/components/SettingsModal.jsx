@@ -8,7 +8,7 @@ import FiltersSettingsTab from './settings/FiltersSettingsTab';
 import DataSettingsTab from './settings/DataSettingsTab';
 import ResetSettingsTab from './settings/ResetSettingsTab';
 
-const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onRemoveFolder, discordRpcEnabled, onSetDiscordRpcEnabled, widgetServerEnabled, onSetWidgetServerEnabled, albumArtBlur, onSetAlbumArtBlur, blurIntensity, onSetBlurIntensity, accentColor, onSetAccentColor, onClearCache, minDurationValue, setMinDurationValue, itemsPerPage, setItemsPerPage, onExportData, onImportData, onResetSettings, onResetFull, hiddenArtists, setHiddenArtists, nameFilter, setNameFilter, nameFilterMode, setNameFilterMode, getAllArtists, filterStats, scanAllMaps, setScanAllMaps, dedupeTitlesEnabled, setDedupeTitlesEnabled, showSongBadges, onSetShowSongBadges, totalScanned, vuEnabled, onSetVuEnabled, onSaveProfile, onLoadProfile, onDeleteProfile, onListProfiles, onExportProfile, closeToTray, onSetCloseToTray, askBeforeClose, onSetAskBeforeClose, hardwareAcceleration, onSetHardwareAcceleration }) => {
+const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onAutoDetectFolder, onRemoveFolder, discordRpcEnabled, onSetDiscordRpcEnabled, widgetServerEnabled, onSetWidgetServerEnabled, overlayServerEnabled, onSetOverlayServerEnabled, albumArtBlur, onSetAlbumArtBlur, blurIntensity, onSetBlurIntensity, accentColor, onSetAccentColor, onClearCache, minDurationValue, setMinDurationValue, itemsPerPage, setItemsPerPage, crossfadeDuration, setCrossfadeDuration, onExportData, onImportData, onImportOsuCollections, onResetSettings, onResetFull, hiddenArtists, setHiddenArtists, nameFilter, setNameFilter, nameFilterMode, setNameFilterMode, getAllArtists, filterStats, scanAllMaps, setScanAllMaps, dedupeTitlesEnabled, setDedupeTitlesEnabled, showSongBadges, onSetShowSongBadges, totalScanned, stableCount = 0, lazerCount = 0, vuEnabled, onSetVuEnabled, onSaveProfile, onLoadProfile, onDeleteProfile, onListProfiles, onExportProfile, closeToTray, onSetCloseToTray, askBeforeClose, onSetAskBeforeClose }) => {
   const [activeTab, setActiveTab] = useState('general');
   const tabsRef = useRef(null);
 
@@ -94,6 +94,7 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onRemov
             <GeneralSettingsTab
               osuFolderPath={osuFolderPath}
               onSelectFolder={onSelectFolder}
+              onAutoDetectFolder={onAutoDetectFolder}
               onRemoveFolder={onRemoveFolder}
               onClearCache={onClearCache}
               onClose={onClose}
@@ -101,13 +102,15 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onRemov
               setScanAllMaps={setScanAllMaps}
               itemsPerPage={itemsPerPage}
               setItemsPerPage={setItemsPerPage}
+              crossfadeDuration={crossfadeDuration}
+              setCrossfadeDuration={setCrossfadeDuration}
               closeToTray={closeToTray}
               onSetCloseToTray={onSetCloseToTray}
               askBeforeClose={askBeforeClose}
               onSetAskBeforeClose={onSetAskBeforeClose}
-              hardwareAcceleration={hardwareAcceleration}
-              onSetHardwareAcceleration={onSetHardwareAcceleration}
               totalScanned={totalScanned}
+              stableCount={stableCount}
+              lazerCount={lazerCount}
             />
           )}
 
@@ -134,6 +137,8 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onRemov
               onSetDiscordRpcEnabled={onSetDiscordRpcEnabled}
               widgetServerEnabled={widgetServerEnabled}
               onSetWidgetServerEnabled={onSetWidgetServerEnabled}
+              overlayServerEnabled={overlayServerEnabled}
+              onSetOverlayServerEnabled={onSetOverlayServerEnabled}
             />
           )}
 
@@ -165,6 +170,7 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onRemov
               onExportProfile={onExportProfile}
               onExportData={onExportData}
               onImportData={onImportData}
+              onImportOsuCollections={onImportOsuCollections}
               onClose={onClose}
             />
           )}

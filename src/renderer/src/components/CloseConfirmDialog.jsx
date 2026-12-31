@@ -18,7 +18,7 @@ const CloseConfirmDialog = ({ isOpen, onMinimize, onQuit, onCancel }) => {
   };
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div className="modal-overlay close-confirm-overlay" onClick={onCancel}>
       <div className="close-confirm-dialog" onClick={e => e.stopPropagation()}>
         <button className="close-dialog-x" onClick={onCancel}>
           <X size={20} />

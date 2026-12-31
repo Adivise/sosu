@@ -1,0 +1,49 @@
+[package]
+name = "sosu"
+version = "3.0.0"
+description = "A modern, feature-rich music player for osu! beatmaps"
+authors = ["Adivise"]
+license = "Apache-2.0"
+edition = "2021"
+
+[lib]
+name = "sosu_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "zip", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "net", "time", "signal", "macros"] }
+rayon = "1"
+walkdir = "2"
+lofty = "0.22"
+base64 = "0.22"
+urlencoding = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["cors"] }
+futures-util = "0.3"
+discord-rich-presence = "0.2"
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+souvlaki = "0.8"
+raw-window-handle = "0.6"
+notify = "7"
+rtosu-dataprovider = "1.0.10"
+rosu-pp = { version = "5.0.4", package = "rosu-pp-gemini" }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "z"
+strip = true

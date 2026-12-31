@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
+import { toOsuUrl } from '../utils/mediaUrl';
 import { 
   Play, 
   Pause, 
@@ -12,7 +13,8 @@ import {
   RotateCw,
   Plus,
   LucideFileVolume2,
-  Gauge
+  Gauge,
+  PictureInPicture2
 } from 'lucide-react';
 import PlaylistMenu from './PlaylistMenu';
 import './PlayerBar.css';
@@ -45,9 +47,24 @@ const PlayerBar = ({
   onOpenEQModal,
   vuEnabled,
   onOpenBeatmapPreview: _onOpenBeatmapPreview,
-  controlsDisabled = false
+  controlsDisabled = false,
+  crossfadeDuration = 8,
+  onOpenMiniPlayer = null
 }) => {
   const audioRef = useRef(null);
+  const crossfadeActiveRef = useRef(false);
+  const crossfadeTriggeredRef = useRef(false);
+  const fadeInRafRef = useRef(null);
+  const fadeOutRafRef = useRef(null);
+  const outgoingAudioRef = useRef(null);
+  const volumeRef = useRef(volume);
+  const isMutedRef = useRef(false);
+  const crossfadeDurationRef = useRef(Number(crossfadeDuration) || 0);
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const pendingSeekTimeRef = useRef(null);
   // when controls are disabled we still want to pause audio immediately
   useEffect(() => {
     if (controlsDisabled && audioRef.current) {
@@ -184,13 +201,102 @@ const PlayerBar = ({
     }
   }, [currentSong?.id, eqBandsProp, setBandGain]);
 
+  volumeRef.current = volume;
+  isMutedRef.current = isMuted;
+  crossfadeDurationRef.current = Number(crossfadeDuration) || 0;
+
+  const stopOutgoingAudio = () => {
+    if (fadeOutRafRef.current) {
+      clearInterval(fadeOutRafRef.current);
+      fadeOutRafRef.current = null;
+    }
+    if (outgoingAudioRef.current) {
+      try {
+        outgoingAudioRef.current.pause();
+        outgoingAudioRef.current.src = '';
+      } catch (_) {}
+      outgoingAudioRef.current = null;
+    }
+  };
+
+  const getTargetVolume = () =>
+    isMutedRef.current ? 0 : Math.pow(Math.max(0, Math.min(1, volumeRef.current || 0)), 2);
+
+  const stopFadeIn = (restoreVolume = false) => {
+    if (fadeInRafRef.current) {
+      clearInterval(fadeInRafRef.current);
+      fadeInRafRef.current = null;
+    }
+    crossfadeActiveRef.current = false;
+    if (restoreVolume && audioRef.current) {
+      audioRef.current.volume = getTargetVolume();
+    }
+  };
+
+  const startFadeIn = (audio, durationSec) => {
+    if (!audio) return;
+    if (fadeInRafRef.current) {
+      clearInterval(fadeInRafRef.current);
+      fadeInRafRef.current = null;
+    }
+    const fadeMs = Math.max(300, (Number(durationSec) || 0) * 1000);
+    if (fadeMs <= 0) {
+      crossfadeActiveRef.current = false;
+      audio.volume = getTargetVolume();
+      return;
+    }
+    crossfadeActiveRef.current = true;
+    audio.volume = 0;
+    const startTs = Date.now();
+    fadeInRafRef.current = setInterval(() => {
+      if (!crossfadeActiveRef.current || audioRef.current !== audio) {
+        clearInterval(fadeInRafRef.current);
+        fadeInRafRef.current = null;
+        return;
+      }
+      const p = Math.min(1, (Date.now() - startTs) / fadeMs);
+      audio.volume = getTargetVolume() * p;
+      if (p >= 1) {
+        clearInterval(fadeInRafRef.current);
+        fadeInRafRef.current = null;
+        crossfadeActiveRef.current = false;
+        audio.volume = getTargetVolume();
+      }
+    }, 30);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopOutgoingAudio();
+      stopFadeIn();
+    };
+  }, []);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
 
-    const updateTime = () => onTimeUpdate(audio.currentTime);
-    const updateDuration = () => onDurationChange(audio.duration);
+    const updateTime = () => {
+      if (pendingSeekTimeRef.current !== null && audio.currentTime < 0.5) {
+        return;
+      }
+      onTimeUpdate(audio.currentTime);
+    };
+    const updateDuration = () => {
+      onDurationChange(audio.duration);
+      if (pendingSeekTimeRef.current !== null && audio.readyState >= 1) {
+        const target = pendingSeekTimeRef.current;
+        const maxTime = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.max(0, audio.duration - 0.25) : target;
+        const clamped = Math.min(target, maxTime);
+        pendingSeekTimeRef.current = null;
+        try {
+          audio.currentTime = clamped;
+          onTimeUpdate(clamped);
+        } catch (_) {}
+      }
+    };
     const handleEnded = () => {
+      if (crossfadeTriggeredRef.current) return;
       // Repeat mode: only repeat current song (shuffle and autoplay are disabled when repeat is on)
       if (repeat) {
         audio.currentTime = 0;
@@ -206,6 +312,64 @@ const PlayerBar = ({
 
     const handleTimeUpdate = () => {
       updateTime();
+      const cfSec = Number(crossfadeDuration) || 0;
+      if (
+        cfSec > 0 &&
+        autoplay &&
+        !repeat &&
+        !audio.paused &&
+        Number.isFinite(audio.duration) &&
+        audio.duration > cfSec + 1
+      ) {
+        const remaining = audio.duration - audio.currentTime;
+        if (remaining > cfSec + 0.5 && crossfadeTriggeredRef.current) {
+          crossfadeTriggeredRef.current = false;
+        }
+        if (remaining <= cfSec && remaining > 0.05 && !crossfadeTriggeredRef.current) {
+          crossfadeTriggeredRef.current = true;
+          stopOutgoingAudio();
+
+          const outgoing = new Audio(audio.src);
+          outgoing.crossOrigin = 'anonymous';
+          outgoing.playbackRate = audio.playbackRate || 1;
+          const initVol = isMutedRef.current ? 0 : Math.pow(Math.max(0, Math.min(1, volumeRef.current || 0)), 2);
+          outgoing.volume = initVol;
+          outgoingAudioRef.current = outgoing;
+
+          const fadeOutMs = Math.max(300, remaining * 1000);
+          let started = false;
+          const beginOverlap = () => {
+            if (started || outgoingAudioRef.current !== outgoing) return;
+            started = true;
+            try { outgoing.currentTime = audio.currentTime; } catch (_) {}
+            outgoing.play().catch(() => {});
+            const startTs = Date.now();
+            fadeOutRafRef.current = setInterval(() => {
+              if (outgoingAudioRef.current !== outgoing) {
+                clearInterval(fadeOutRafRef.current);
+                fadeOutRafRef.current = null;
+                return;
+              }
+              const p = Math.min(1, (Date.now() - startTs) / fadeOutMs);
+              outgoing.volume = Math.max(0, getTargetVolume() * (1 - p));
+              if (p >= 1 || outgoing.ended) {
+                stopOutgoingAudio();
+              }
+            }, 30);
+            onNext();
+          };
+
+          if (outgoing.readyState >= 2) {
+            beginOverlap();
+          } else {
+            outgoing.addEventListener('canplay', beginOverlap, { once: true });
+            outgoing.addEventListener('error', () => {
+              stopOutgoingAudio();
+              onNext();
+            }, { once: true });
+          }
+        }
+      }
     };
 
     audio.addEventListener('timeupdate', handleTimeUpdate);
@@ -217,7 +381,7 @@ const PlayerBar = ({
       audio.removeEventListener('loadedmetadata', updateDuration);
       audio.removeEventListener('ended', handleEnded);
     };
-  }, [onTimeUpdate, onDurationChange, onNext, repeat, autoplay, onPlayPause]);
+  }, [onTimeUpdate, onDurationChange, onNext, repeat, autoplay, onPlayPause, crossfadeDuration]);
 
   // Track the last song to detect song changes vs play/pause
   const lastSongRef = useRef(null);
@@ -232,6 +396,7 @@ const PlayerBar = ({
       audio.currentTime = 0;
       audio.src = '';
       lastSongRef.current = null;
+      pendingSeekTimeRef.current = null;
     }
   }, [currentSong]);
 
@@ -249,10 +414,23 @@ const PlayerBar = ({
                         lastSong.audioFile !== currentSong.audioFile;
       
       if (isNewSong) {
+        const shouldFadeIn = crossfadeDurationRef.current > 0 && crossfadeTriggeredRef.current;
+        crossfadeTriggeredRef.current = false;
+        stopFadeIn(!shouldFadeIn);
+        if (!shouldFadeIn) {
+          stopOutgoingAudio();
+        } else {
+          crossfadeActiveRef.current = true;
+          audio.volume = 0;
+        }
+
         // New song - reset audio
         audio.pause();
+
+        const restoredTime = currentTimeRef.current > 0 ? currentTimeRef.current : null;
+        pendingSeekTimeRef.current = restoredTime;
         
-        const audioSrc = `osu://${encodeURIComponent(currentSong.audioFile)}`;
+        const audioSrc = toOsuUrl(currentSong.audioFile);
         audio.src = audioSrc;
         // Don't call audio.load() as it breaks MediaElementSource connection
         // Browser will load automatically when src changes
@@ -260,22 +438,46 @@ const PlayerBar = ({
         // Update lastSongRef after setting audio src
         lastSongRef.current = currentSong;
         
+        let handledCanPlay = false;
         // Wait for audio to be ready before playing (fixes double-click bug)
         const handleCanPlay = () => {
+          if (handledCanPlay) return;
+          handledCanPlay = true;
           // Set the currentTime if it was restored from saved state
-          if (currentTime > 0) {
-            audio.currentTime = currentTime;
+          if (pendingSeekTimeRef.current !== null) {
+            const targetTime = pendingSeekTimeRef.current;
+            const maxTime = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.max(0, audio.duration - 0.25) : targetTime;
+            const clamped = Math.min(targetTime, maxTime);
+            pendingSeekTimeRef.current = null;
+            try {
+              audio.currentTime = clamped;
+              onTimeUpdate(clamped);
+            } catch (_) {}
           }
           
           // If isPlaying is true (user wants to play), start playing
           // This fixes the double-click bug by waiting for audio to be ready
-          if (isPlaying) {
+          if (isPlayingRef.current) {
+            if (shouldFadeIn) {
+              startFadeIn(audio, crossfadeDurationRef.current);
+            } else {
+              crossfadeActiveRef.current = false;
+              audio.volume = getTargetVolume();
+            }
             audio.play()
-              .catch(err => console.error('Error playing audio:', err));
+              .catch(err => {
+                console.error('Error playing audio:', err);
+                stopFadeIn(true);
+              });
+          } else {
+            stopFadeIn(true);
           }
         };
         
         audio.addEventListener('canplay', handleCanPlay, { once: true });
+        if (audio.readyState >= 2) {
+          handleCanPlay();
+        }
         
         return () => {
           audio.removeEventListener('canplay', handleCanPlay);
@@ -285,7 +487,7 @@ const PlayerBar = ({
         lastSongRef.current = currentSong;
       }
     }
-  }, [currentSong, currentTime, isPlaying]);
+  }, [currentSong, onTimeUpdate]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -295,13 +497,28 @@ const PlayerBar = ({
     // Don't reset currentTime when pausing/playing same song
     if (audio.readyState >= 2) { // HAVE_CURRENT_DATA or better
       if (isPlaying) {
+        if (pendingSeekTimeRef.current !== null) {
+          const targetTime = pendingSeekTimeRef.current;
+          const maxTime = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.max(0, audio.duration - 0.25) : targetTime;
+          const clamped = Math.min(targetTime, maxTime);
+          pendingSeekTimeRef.current = null;
+          try {
+            audio.currentTime = clamped;
+            onTimeUpdate(clamped);
+          } catch (_) {}
+        }
+        if (crossfadeActiveRef.current && !fadeInRafRef.current) {
+          stopFadeIn(true);
+        }
         audio.play().catch(err => console.error('Error playing audio:', err));
       } else {
+        stopOutgoingAudio();
+        stopFadeIn(true);
         audio.pause();
       }
     }
     // If not ready, the canplay event handler in the previous useEffect will handle it
-  }, [isPlaying, currentSong]);
+  }, [isPlaying, currentSong, onTimeUpdate]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -310,6 +527,7 @@ const PlayerBar = ({
     // Set volume immediately - use a perceptual mapping (power curve) so low slider values are much quieter
     const mapVolume = (v) => Math.pow(Math.max(0, Math.min(1, v || 0)), 2);
     const setVolumeValue = () => {
+      if (crossfadeActiveRef.current) return;
       audio.volume = isMuted ? 0 : mapVolume(volume);
     };
     
@@ -331,7 +549,7 @@ const PlayerBar = ({
   // Ensure volume is synced with audio element - run on every render
   useEffect(() => {
     const audio = audioRef.current;
-    if (audio) {
+    if (audio && !crossfadeActiveRef.current) {
       const mapVolume = (v) => Math.pow(Math.max(0, Math.min(1, v || 0)), 2);
       const targetVolume = isMuted ? 0 : (volume !== undefined ? mapVolume(volume) : 1);
       // Always sync volume to ensure it matches state
@@ -626,12 +844,12 @@ const PlayerBar = ({
 
   return (
     <div className={"player-bar" + (controlsDisabled ? ' disabled' : '')}>
-      <audio ref={audioRef} />
+      <audio ref={audioRef} crossOrigin="anonymous" />
 
       {/* Stretch VU across the top edge of the player bar */}
       {vuEnabled && (
         <div className="player-bar-top-stretch">
-          <VUPanel defaultHeight={30} />
+          <VUPanel defaultHeight={30} isPlaying={isPlaying} />
         </div>
       )}
 
@@ -640,7 +858,7 @@ const PlayerBar = ({
           {currentSong.imageFile ? (
             <>
               <img 
-                src={`osu://${encodeURIComponent(currentSong.imageFile)}`} 
+                src={toOsuUrl(currentSong.imageFile, { thumb: true })} 
                 alt={currentSong.title}
                 className="player-bar-image"
                 loading="eager"
@@ -836,6 +1054,16 @@ const PlayerBar = ({
             >
               <LucideFileVolume2 size={20} fill="EQ" />
             </button>
+            {onOpenMiniPlayer && (
+              <button
+                className="control-button"
+                style={{ padding: '2px 6px', fontSize: 12, height: 28 }}
+                onClick={onOpenMiniPlayer}
+                title="Open Always-on-Top Mini Player"
+              >
+                <PictureInPicture2 size={18} />
+              </button>
+            )}
 
 
             

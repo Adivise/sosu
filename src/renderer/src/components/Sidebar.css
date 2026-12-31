@@ -2,8 +2,8 @@
   width: 240px;
   height: 100%;
   background-color: rgba(12, 12, 12, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-right: 1px solid rgba(255, 255, 255, 0.1);
   padding: 24px 16px;
   display: flex;
@@ -13,6 +13,11 @@
   position: relative;
   z-index: 10;
   transition: width 0.3s ease;
+}
+
+.app.no-album-blur .sidebar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .sidebar.collapsed {
@@ -50,13 +55,14 @@
   flex-direction: column;
   gap: 24px;
   padding-right: 4px;
+  padding-top: 12px; /* space for toggle arrow so it sits below header */
 }
 
 .sidebar-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-bottom: 16px;
+  padding-bottom: 5px;
   border-bottom: 1px solid #282828;
 }
 
@@ -195,7 +201,6 @@
 }
 
 .playlists-section {
-  margin-top: 16px;
   padding-top: 16px;
   border-top: 1px solid #282828;
   animation: sidebarSlideIn 0.28s cubic-bezier(.68,-0.55,.27,1.55);
@@ -208,9 +213,42 @@
 
 .playlists-list {
   overflow-y: auto;
-  max-height: 250px;
+  max-height: 240px;
   scrollbar-width: thin;
   scrollbar-color: var(--accent-color) transparent;
+}
+
+/* combined cycle divider placed on the border between nav and playlists */
+.cycle-divider {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* top is calculated dynamically via inline style */
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 5;
+  margin-top: 45px;
+}
+
+.cycle-divider::after {
+  content: '\25B2';
+  font-size: 12px;
+  color: #b3b3b3;
+  transition: transform 0.2s;
+}
+.cycle-divider.collapsed::after {
+  transform: rotate(180deg);
+}
+.cycle-divider:hover {
+  background: rgba(255,255,255,0.08);
+}
+
+.playlists-section {
+  border-top: 1px solid #282828;
+  padding-top: 8px;
 }
 
 /* Themed sidebar scrollbars: always accent colored and slightly prominent */

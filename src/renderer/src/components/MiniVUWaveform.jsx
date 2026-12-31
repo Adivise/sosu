@@ -13,111 +13,131 @@ const MiniVUWaveform = ({ analyser = null, active = false, height = 12 }) => {
     const ctx = canvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
 
+    let logicalW = 0;
+    let logicalH = 0;
+    let cachedAccent = '#1db954';
+    let cachedGrad = null;
+
+    const readAccent = () => {
+      try {
+        const val = getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim();
+        cachedAccent = val || '#1db954';
+      } catch (e) {
+        cachedAccent = '#1db954';
+      }
+      if (logicalH > 0) {
+        cachedGrad = ctx.createLinearGradient(0, 0, 0, logicalH);
+        cachedGrad.addColorStop(0, cachedAccent);
+        cachedGrad.addColorStop(1, 'rgba(255,255,255,0.03)');
+      }
+    };
+
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      canvas.width = Math.max(2, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(2, Math.floor(rect.height * dpr));
-      // Use setTransform to avoid accumulating scale transforms
+      logicalW = Math.max(2, rect.width);
+      logicalH = Math.max(2, rect.height);
+      canvas.width = Math.max(2, Math.floor(logicalW * dpr));
+      canvas.height = Math.max(2, Math.floor(logicalH * dpr));
       try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch (e) {}
+      readAccent();
     };
 
     resize();
+
+    // If paused/inactive, clear the canvas and do not run the 60fps loop
+    if (!active) {
+      ctx.clearRect(0, 0, logicalW, logicalH);
+      return;
+    }
+
     const onResize = () => resize();
     window.addEventListener('resize', onResize);
+
+    // Observe accent color changes on <html> style without polling getComputedStyle every frame
+    let styleObserver = null;
+    if (typeof MutationObserver !== 'undefined') {
+      styleObserver = new MutationObserver(() => readAccent());
+      styleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
 
     // Use time-domain data for smooth waveform visualization
     const bufLen = analyser.fftSize || 1024;
     if (!bufRef.current || bufRef.current.length !== bufLen) bufRef.current = new Uint8Array(bufLen);
 
-    // read tuning options from CSS variables when available
     const cssGet = (name, fallback) => {
       try { const val = getComputedStyle(document.documentElement).getPropertyValue(name); return val ? parseFloat(val) : fallback; } catch (e) { return fallback; }
     };
     const amplitude = cssGet('--vu-amplitude', 0.95);
     const lineWidth = cssGet('--vu-line-width', 2);
 
-    const draw = () => {
-      try {
-        analyser.getByteTimeDomainData(bufRef.current);
-        const w = canvas.width / dpr;
-        const h = canvas.height / dpr;
+    // Preallocated point coordinate buffers to avoid per-frame object allocations
+    const pointsX = new Float32Array(bufLen);
+    const pointsY = new Float32Array(bufLen);
 
-        // compute RMS for subtle dynamics
+    let running = !document.hidden;
+
+    const draw = () => {
+      if (!running) {
+        rafRef.current = null;
+        return;
+      }
+      try {
+        const buf = bufRef.current;
+        analyser.getByteTimeDomainData(buf);
+        const w = logicalW;
+        const h = logicalH;
+
         let sum = 0;
-        for (let i = 0; i < bufRef.current.length; i++) {
-          const v = (bufRef.current[i] - 128) / 128;
+        for (let i = 0; i < buf.length; i++) {
+          const v = (buf[i] - 128) / 128;
           sum += v * v;
         }
-        const rms = Math.sqrt(sum / bufRef.current.length);
+        const rms = Math.sqrt(sum / buf.length);
 
-        // clear
         ctx.clearRect(0, 0, w, h);
-
-        // subtle background
         ctx.fillStyle = 'rgba(255,255,255,0.02)';
         ctx.fillRect(0, 0, w, h);
 
-        // accent color
-        let accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim();
-        if (!accent) accent = '#1db954';
-
-        // prepare points for smooth curve
-        const points = [];
-        const sampleCount = Math.min(bufRef.current.length, Math.max(64, Math.floor(w / 2)));
-        const step = Math.max(1, Math.floor(bufRef.current.length / sampleCount));
+        const sampleCount = Math.min(buf.length, Math.max(64, Math.floor(w / 2)));
+        const step = Math.max(1, Math.floor(buf.length / sampleCount));
+        const xStep = Math.ceil(w / sampleCount);
         const midY = h / 2;
-        for (let i = 0, x = 0; i < bufRef.current.length && x < w; i += step, x += Math.ceil(w / sampleCount)) {
-          const v = (bufRef.current[i] - 128) / 128; // -1..1
-          const y = midY - v * (h / 2) * amplitude;
-          points.push({ x: Math.min(x, w), y });
+        let count = 0;
+        for (let i = 0, x = 0; i < buf.length && x < w; i += step, x += xStep) {
+          const v = (buf[i] - 128) / 128;
+          pointsX[count] = x < w ? x : w;
+          pointsY[count] = midY - v * midY * amplitude;
+          count++;
         }
 
-        // smooth stroke using quadratic curves
-        if (points.length > 1) {
+        if (count > 1) {
           ctx.lineJoin = 'round';
           ctx.lineCap = 'round';
           ctx.lineWidth = Math.max(1, lineWidth);
 
-          // glow based on RMS
-          const glow = Math.max(2, Math.round(rms * 40));
-          ctx.shadowBlur = Math.min(40, glow);
-          ctx.shadowColor = accent;
-
-          // primary stroke
+          // Primary stroke (no heavy shadowBlur on 2D canvas)
           ctx.beginPath();
-          ctx.moveTo(points[0].x, points[0].y);
-          for (let i = 1; i < points.length; i++) {
-            const prev = points[i - 1];
-            const curr = points[i];
-            const cx = (prev.x + curr.x) / 2;
-            const cy = (prev.y + curr.y) / 2;
-            ctx.quadraticCurveTo(prev.x, prev.y, cx, cy);
+          ctx.moveTo(pointsX[0], pointsY[0]);
+          for (let i = 1; i < count; i++) {
+            const px = pointsX[i - 1];
+            const py = pointsY[i - 1];
+            const cx = (px + pointsX[i]) * 0.5;
+            const cy = (py + pointsY[i]) * 0.5;
+            ctx.quadraticCurveTo(px, py, cx, cy);
           }
-          ctx.strokeStyle = accent;
+          ctx.strokeStyle = cachedAccent;
           ctx.stroke();
 
-          // fill under curve
-          const grad = ctx.createLinearGradient(0, 0, 0, h);
-          grad.addColorStop(0, `${accent}`);
-          grad.addColorStop(1, 'rgba(255,255,255,0.03)');
-
+          // Fill under curve using cached gradient
           ctx.lineTo(w, h);
           ctx.lineTo(0, h);
           ctx.closePath();
-          ctx.fillStyle = grad;
+          ctx.fillStyle = cachedGrad || cachedAccent;
           ctx.globalAlpha = Math.min(1, 0.7 + rms * 0.6);
           ctx.fill();
           ctx.globalAlpha = 1;
 
-          // highlight stroke for crispness
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-          ctx.lineWidth = Math.max(1, Math.floor(lineWidth / 1.5));
-          ctx.stroke();
-          ctx.restore();
-
-          // subtle pulsing top bar to emphasize beats
+          // Subtle pulsing top bar to emphasize beats
           if (rms > 0.02) {
             ctx.fillStyle = `rgba(255,255,255,${Math.min(0.18, rms * 0.5)})`;
             ctx.fillRect(0, 0, Math.min(w, Math.round(w * (rms * 3))), 2);
@@ -129,13 +149,33 @@ const MiniVUWaveform = ({ analyser = null, active = false, height = 12 }) => {
       rafRef.current = requestAnimationFrame(draw);
     };
 
-    rafRef.current = requestAnimationFrame(draw);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        running = false;
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+      } else if (!running) {
+        running = true;
+        rafRef.current = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    if (running) {
+      rafRef.current = requestAnimationFrame(draw);
+    }
 
     return () => {
+      running = false;
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (styleObserver) styleObserver.disconnect();
       try { if (rafRef.current) cancelAnimationFrame(rafRef.current); } catch (e) {}
+      rafRef.current = null;
     };
-  }, [analyser]);
+  }, [analyser, active]);
 
   return (
     <div className={`mini-vu-wave ${active ? 'active' : 'inactive'}`}>

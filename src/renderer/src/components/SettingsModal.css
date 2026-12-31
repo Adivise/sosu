@@ -624,7 +624,8 @@
 
 .widget-power-btn:hover {
   background: #363636;
-  border-color: #4a4a4a;
+  border-color: var(--accent-color);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-color) 40%, transparent);
 }
 
 .widget-power-btn.active {
@@ -634,24 +635,67 @@
 
 .widget-power-btn.active:hover {
   background: #c72626;
+  border-color: #e81123;
+  box-shadow: 0 0 12px rgba(232, 17, 35, 0.4);
+}
+
+.widget-power-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.widget-shortcut-btn {
+  background: #232323;
+  color: #e5e5e5;
+  border: 1.5px solid #3a3a3a;
+}
+
+.widget-shortcut-btn:hover {
+  background: #303030;
+  border-color: color-mix(in srgb, var(--accent-color) 65%, #3a3a3a);
+}
+
+.widget-shortcut-btn.created {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+.overlay-external-note {
+  margin-top: 10px;
+  margin-bottom: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.65);
 }
 
 .widget-browse-btn {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-  color: #fff;
+  background: linear-gradient(
+    135deg,
+    var(--accent-color) 0%,
+    var(--accent-color-dark, var(--accent-color)) 100%
+  );
+  border: 1.5px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
+  color: var(--accent-contrast, #fff);
 }
 
 .widget-browse-btn:hover {
-  background: linear-gradient(135deg, #7b93f5 0%, #8b5fb5 100%);
+  background: linear-gradient(
+    135deg,
+    var(--accent-color-hover, var(--accent-color)) 0%,
+    var(--accent-color) 100%
+  );
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent-color) 50%, transparent);
 }
 
 /* Widget Info Card */
 .widget-info-card {
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.08) 100%);
-  border: 1.5px solid rgba(102, 126, 234, 0.2);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-color) 10%, transparent) 0%,
+    color-mix(in srgb, var(--accent-color-dark, var(--accent-color)) 10%, transparent) 100%
+  );
+  border: 1.5px solid color-mix(in srgb, var(--accent-color) 28%, transparent);
 }
 
 .widget-info-title {
@@ -684,7 +728,8 @@
 
 .widget-endpoint-item:hover {
   background: rgba(0, 0, 0, 0.4);
-  border-color: rgba(102, 126, 234, 0.3);
+  border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-color) 25%, transparent);
   transform: translateY(-1px);
 }
 
@@ -699,7 +744,7 @@
 
 .endpoint-value {
   font-size: 13px;
-  color: #b8c5ff;
+  color: var(--accent-color);
   font-family: 'Consolas', monospace;
   font-weight: 600;
   word-break: break-all;

@@ -1,13 +1,26 @@
-import { useState } from 'react';
-import { Music, ListMusic, Plus, Settings2Icon, FileMusicIcon, Clock, Heart, TrendingUp, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { Music, ListMusic, Plus, Settings2Icon, FileMusicIcon, Clock, Heart, TrendingUp, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
 import { VERSION } from '../version';
 import './Sidebar.css';
 
-const Sidebar = ({ onSelectFolder, currentView, onViewChange, playlists, onCreatePlaylist, onSelectPlaylist, selectedPlaylistId, onOpenSettings }) => {
+const Sidebar = ({ onSelectFolder, currentView, onViewChange, playlists, onCreatePlaylist, onImportPlaylistRequest, onSelectPlaylist, selectedPlaylistId, onOpenSettings }) => {
   const [isCollapsed, setIsCollapsed] = useState(() => {
     const saved = localStorage.getItem('sidebarCollapsed');
     return saved === 'true';
   });
+  // 0 = both visible; 1 = nav collapsed only; 2 = nav+playlists collapsed
+  const [cycleState, setCycleState] = useState(() => {
+    const saved = parseInt(localStorage.getItem('sidebarToggleState') || '0', 10);
+    return isNaN(saved) ? 0 : saved % 3;
+  });
+  // cycle states:
+  // 0 = both visible
+  // 1 = playlists hidden (only nav)
+  // 2 = nav hidden, playlists visible (only playlist)
+  const navCollapsed = cycleState === 2;
+  const playlistsCollapsed = cycleState === 1;
+
+  const sidebarRef = useRef(null);
 
   const toggleCollapse = () => {
     const newState = !isCollapsed;
@@ -31,9 +44,28 @@ const Sidebar = ({ onSelectFolder, currentView, onViewChange, playlists, onCreat
           {isCollapsed ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
         </button>
       </div>
-      
-      <div className="sidebar-scroll">
-        <nav className="sidebar-nav">
+        {!isCollapsed && (
+          <div
+            className={`cycle-divider ${cycleState === 2 ? 'collapsed' : ''}`}
+            onClick={() => {
+              const next = (cycleState + 1) % 3;
+              setCycleState(next);
+              localStorage.setItem('sidebarToggleState', String(next));
+            }}
+            title={
+              cycleState === 0
+                ? 'Hide playlists'
+                : cycleState === 1
+                ? 'Hide navigation, show playlists'
+                : 'Restore both sections'
+            }
+          />
+        )}
+      <div ref={sidebarRef} className="sidebar-scroll">
+        <nav
+          className="sidebar-nav"
+          style={{ display: navCollapsed ? 'none' : 'flex' }}
+        >
           <button 
             className={`nav-item ${currentView === 'songs' ? 'active' : ''}`}
             onClick={() => onViewChange('songs')}
@@ -68,7 +100,7 @@ const Sidebar = ({ onSelectFolder, currentView, onViewChange, playlists, onCreat
           </button>
         </nav>
 
-        {!isCollapsed && (
+        {!isCollapsed && !playlistsCollapsed && (
           <div className="playlists-section">
             <div className="playlists-category-header">
               <ListMusic size={16} />
@@ -77,6 +109,10 @@ const Sidebar = ({ onSelectFolder, currentView, onViewChange, playlists, onCreat
             <button className="create-playlist-button" onClick={onCreatePlaylist}>
               <Plus size={18} />
               <span>Create Playlist</span>
+            </button>
+            <button className="create-playlist-button" onClick={onImportPlaylistRequest}>
+              <Upload size={18} />
+              <span>Import Playlist</span>
             </button>
             <div className="playlists-list">
               {playlists.map(playlist => (
@@ -106,5 +142,16 @@ const Sidebar = ({ onSelectFolder, currentView, onViewChange, playlists, onCreat
   );
 };
 
-export default Sidebar;
+function areSidebarPropsEqual(prev, next) {
+  const keys = Object.keys(next);
+  if (keys.length !== Object.keys(prev).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (typeof next[k] === 'function' && typeof prev[k] === 'function') continue;
+    if (prev[k] !== next[k]) return false;
+  }
+  return true;
+}
+
+export default React.memo(Sidebar, areSidebarPropsEqual);
 

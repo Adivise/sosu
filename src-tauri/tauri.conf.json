@@ -1,0 +1,71 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "sosu",
+  "version": "3.0.0",
+  "identifier": "com.adivise.sosu",
+  "build": {
+    "beforeDevCommand": "npm run dev:web",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build:web",
+    "frontendDist": "../dist-renderer"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "sosu!",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 1200,
+        "minHeight": 800,
+        "backgroundColor": "#121212",
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost https://asset.localhost osu: http://osu.localhost blob: data: https:; media-src 'self' asset: http://asset.localhost osu: http://osu.localhost blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://api.github.com https://github.com"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico",
+      "icons/icon.icns"
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "nsis/installer-hooks.nsh"
+      }
+    },
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/share/applications/sosu-overlay.desktop": "desktop/sosu-overlay.desktop"
+        }
+      },
+      "deb": {
+        "files": {
+          "/usr/share/applications/sosu-overlay.desktop": "desktop/sosu-overlay.desktop"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/applications/sosu-overlay.desktop": "desktop/sosu-overlay.desktop"
+        }
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlCMjg5NERBOTJBM0E4MzUKUldRMXFLT1MycFFvbXhiNElmV0lXYVJXV3R2enFsalVyc1kwMkZoaTZjN29GYWhJaDVTdUlUNmUK",
+      "endpoints": [
+        "https://github.com/Adivise/sosu/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

@@ -4,116 +4,74 @@
 
 # 📝 Description
 
-**SOSU** is a modern, user-friendly desktop music player designed specifically for osu! beatmap songs. Built with Electron and React, SOSU provides a beautiful, Spotify-inspired interface that makes it easy to browse, play, and manage your osu! music collection.
+**SOSU** is a desktop music player for local osu! beatmap libraries. Built with Tauri, Rust, and React, it scans osu!stable and osu!lazer libraries and lets you play, search, filter, and organize their songs.
 
-Whether you're practicing, listening to your favorite beatmaps, or organizing your music library, SOSU offers everything you need. Enjoy real-time playback controls, custom playlists, Discord Rich Presence integration, direct beatmap links, and a highly responsive design with smooth animations.
+## 🌟 Features
 
-Take your osu! music experience to the next level with SOSU.
+### 🎵 Library & discovery
+- Detect and scan supported local osu!stable Songs folders and osu!lazer libraries.
+- Cache scan results, show scan progress, and optionally include beatmaps without a beatmap ID.
+- Search by title, artist, folder, and difficulty, with suggestions and search history.
+- Sort by title, artist, duration, game mode, or osu! source.
+- Filter by minimum duration, hidden artists, or title terms (contains, starts with, or ends with).
+- Group songs with the same title, inspect duplicate counts and difficulty variants.
+- Browse the Library, Favorites, Recently Played, and Most Played views, with listening history and play counts.
+- Open song details, its local folder, or its online beatmap page when available.
+- Open the beatmap preview player for supported maps.
 
-### 🎬 Watch demo on youtbue (OUTDATED!!!)
-[![Watch the video](https://img.youtube.com/vi/d_4Dcfb4kIA/0.jpg)](https://www.youtube.com/watch?v=d_4Dcfb4kIA)
+### 🎚️ Playback
+- Play, pause, skip, seek, mute, and adjust volume.
+- Shuffle, repeat, autoplay, and crossfade between tracks.
+- Set playback speed from 0.5× to 2×.
+- Adjust audio with a 15-band equalizer and built-in presets.
+- View a real-time VU meter or open the always-on-top mini player.
+- Use operating-system media controls.
 
-# 🌟 Features (50+ Total)
-
-SOSU comes packed with **50+ features** organized into 7 main categories:
-
-### 🎵 Core Features
-- **Music Player** - Play songs from your osu! Songs folder with seamless playback
-- **Spotify-inspired UI** - Modern, beautiful interface designed for comfort
-- **Playlist Support** - Create, manage, and organize custom playlists
-- **Multiple Views** - Library, Favorites, Recently Played, Most Played
-- **Auto-save** - Automatic saving of settings and playback state
-- **Close Confirmation** - Confirm before closing and choose minimize to tray or quit
-
-### 🔍 Search & Filter
-- **Real-time Search** - Instant search with smart suggestions
-- **Duration Filter** - Hide songs shorter than specified length
-- **Artist Hide List** - Filter out songs from specific artists
-- **Advanced Title Filters** - Contains, starts with, ends with filters
-- **Remove Duplicates** - Automatically filter duplicate song titles
-- **Filter Statistics** - View detailed filter results and stats
-
-### 🎛️ Playback & Audio
-- **Full Playback Control** - Play, pause, next, previous, seek, volume
-- **Shuffle Mode** - Randomize your playlist playback
-- **Repeat Modes** - Repeat all, repeat one, or no repeat
-- **Autoplay** - Automatically play next song
-- **Playback Speed** - Adjust speed from 0.5x to 2.0x
-- **10-band Equalizer** - Professional audio tuning
-- **VU Visualizer** - Real-time audio visualization
-
-### 📚 Library Management
-- **Favorites** - Mark and organize your favorite songs
-- **Play Count Tracking** - See how many times you've played each song
-- **Recently Played** - Quick access to your recent listening history
-- **Most Played** - Discover your most-played tracks
-- **Song Details** - View comprehensive metadata and info
+### 📚 Playlists & data
+- Create and rename playlists, add or remove songs, and delete playlists; each playlist is stored separately.
+- Import and export playlists as JSON.
+- Import osu!stable `collection.db` collections as playlists.
+- Save and switch settings profiles; export or import a backup of settings and playlists.
+- Automatically save settings, playlists, favorites, playback state, and listening history.
 
 ### 🌐 Integrations
-- **Discord Rich Presence** - Show what you're listening to on Discord
-- **OBS Widget Server** - Display now-playing on your stream
-- **WebSocket API** - Control SOSU from external apps
-- **Beatmap Links** - Quick links to osu.ppy.sh
-- **Now-Playing API** - Public API for current song info
+- Show the current song with Discord Rich Presence.
+- Run a local HTTP and WebSocket server for now-playing data and OBS/browser-source widgets.
+- Browse, install, and manage widget themes from GitHub.
+- Run the separate, tosu!-compatible osu! overlay server.
+- Open beatmap links directly on osu.ppy.sh.
 
-### 🎨 Customization
-- **Blurred Album Art** - Dynamic background from album covers
-- **Custom Accent Colors** - Personalize your interface colors
-- **Dark Theme** - Eye-friendly dark mode by default
-- **Hardware Acceleration** - Toggle GPU acceleration for compatibility and performance
-- **Widget Themes** - Customize OBS widgets with themes
-- **Theme Download** - Get themes directly from GitHub
+### 🎨 Appearance & settings
+- Choose an accent color or a preset, and adjust album-art background blur.
+- Toggle song-list badges and the audio visualizer; collapse the sidebar and set songs per page.
+- Configure scan behavior, filters, and crossfade; confirm before closing or minimize to the system tray.
+- Clear the song cache and rescan, remove downloaded widgets or overlays, reset settings, or perform a full reset.
+- Review application and renderer logs in the user data folder.
 
-### 🧰 Data Management
-- **Profiles** - Save and switch between multiple setup profiles
-- **Profile Import/Export** - Backup or restore your profiles when needed
-- **Rescan Library** - Refresh your music library
-- **Reset Widgets** - Clear all custom widgets with one action
-- **Reset Cache** - Clear cached data to resolve issues fast
-- **Settings Reset** - Reset settings only without deleting library data
-- **Full Reset** - Clear all local data and start fresh
-
-> **Note:** Profiles do not include tray behavior or hardware acceleration settings.
+> **Note:** Settings profiles do not include tray behavior.
 
 ## 📋 Requirements
-- [osu!](https://osu.ppy.sh/) - osu! game installation with Songs folder
-- **osu! Songs Folder** - Contains your beatmap audio files (.mp3, .ogg)
-  - Default Windows location: `C:\Users\YourName\AppData\Local\osu!\Songs`
-  - Default macOS location: `~/Library/Application Support/osu!/Songs`
-  - Default Linux location: `~/.local/share/osu!/Songs`
-
-> **Note:** SOSU reads audio files directly from your osu! Songs folder. No additional setup required!
+- [osu!](https://osu.ppy.sh/) with a local osu!stable Songs folder and/or osu!lazer library.
+- SOSU reads songs from the detected local libraries; it does not download beatmaps.
 
 # 🚀 Installation
 
 ### Windows Users
-- Click [here](https://github.com/Adivise/sosu/releases/latest/download/sosu-2.8.0.exe) to download the recommended Windows installer
-- Alternative downloads from the [latest release](https://github.com/Adivise/sosu/releases/latest):
-  - **Portable (.exe)**
-    - `sosu-2.8.0-portable.exe` (no installation required)
-  - **MSI Installer (.msi)**
-    - `sosu-2.8.0.msi` (alternative for enterprise environments)
-  > *Note: The portable version doesn't save settings between sessions. The installer saves all configuration. Choose the format that best fits your needs.*
+- Download the Windows NSIS installer (`*-setup.exe`) from the [latest release](https://github.com/Adivise/sosu/releases/latest).
+- The installer adds **sosu!** and **sosu! overlay** shortcuts to the Desktop.
 
 ### macOS Users
 > **Note:** The macOS build is currently in **beta test**. There may be bugs or missing features. Please report any issues you encounter.
-- Click [here](https://github.com/Adivise/sosu/releases/latest/download/sosu-2.8.0.dmg) to download the recommended macOS installer
-- Alternative downloads from the [latest release](https://github.com/Adivise/sosu/releases/latest):
-  - **PKG Installer (.pkg)**
-    - `sosu-2.8.0.pkg` (for Apple Silicon Macs)
-  > *On first launch, you may need to right-click and choose "Open" to bypass security warnings if the app is not notarized.*
+- Download the DMG from the [latest release](https://github.com/Adivise/sosu/releases/latest) and drag the app into Applications.
+- On first launch, the app adds **sosu!** and **sosu! overlay** launchers to the Desktop.
+- You may need to right-click and choose "Open" on first launch if the app is not notarized.
 
 ### Linux Users
 > **Note:** The Linux build is currently in **beta test**. There may be bugs or missing features. Please report any issues you encounter.
-- Click [here](https://github.com/Adivise/sosu/releases/latest/download/sosu-2.8.0.AppImage) to download the recommended Linux AppImage
-- Alternative downloads from the [latest release](https://github.com/Adivise/sosu/releases/latest):
-  - **Debian Package (.deb)**
-    - `sosu_2.8.0.deb`
-  - **RPM Package (.rpm)**
-    - `sosu-2.8.0.rpm`
-  > *You may need to make the AppImage executable: `chmod +x ./sosu-2.8.0.AppImage` and then run it.*
+- Choose the AppImage, Debian package, or RPM package from the [latest release](https://github.com/Adivise/sosu/releases/latest).
+- Debian and RPM installs add the **sosu! overlay** launcher to the applications menu. On first launch, the app also creates **sosu!** and **sosu! overlay** Desktop launchers when a Desktop folder is available.
 
-> **Note:** `.yml` and `.blockmap` files are for auto-update and can be ignored by most users. Download the installer or portable/archive for your platform.
+> **Note:** `.sig` and `latest.json` files are used by the auto-updater. Download the installer or package for your platform.
 
 # 👥 Contributors
 

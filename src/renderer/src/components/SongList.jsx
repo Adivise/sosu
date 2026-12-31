@@ -11,13 +11,24 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
   const currentPage = isControlled ? controlledPage : internalPage;
   const [songDifficulties, setSongDifficulties] = useState({});
 
+  // Index allSongs by id for O(1) duration lookups
+  const allSongsById = useMemo(() => {
+    if (!Array.isArray(allSongs) || allSongs.length === 0) return null;
+    const map = new Map();
+    for (let i = 0; i < allSongs.length; i++) {
+      const s = allSongs[i];
+      if (s && s.id != null) map.set(s.id, s);
+    }
+    return map;
+  }, [allSongs]);
+
   // Get durations from allSongs if available (for playlist songs)
   const getSongDuration = (song) => {
     if (songDurations[song.id]) return songDurations[song.id];
     if (song.duration) return song.duration;
-    // Try to find in allSongs
-    if (allSongs) {
-      const fullSong = allSongs.find(s => s.id === song.id);
+    // Try to find in allSongs via O(1) Map lookup
+    if (allSongsById) {
+      const fullSong = allSongsById.get(song.id);
       if (fullSong) {
         if (songDurations[fullSong.id]) return songDurations[fullSong.id];
         return fullSong.duration;
@@ -388,4 +399,4 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
   );
 };
 
-export default SongList;
+export default React.memo(SongList);

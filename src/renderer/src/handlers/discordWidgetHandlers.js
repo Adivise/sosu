@@ -1,10 +1,14 @@
-export const buildDiscordPayload = ({ currentSong, duration }) => {
+export const buildDiscordPayload = ({ currentSong, isPlaying, currentTime, duration }) => {
   if (!currentSong) return null;
   return {
     title: currentSong.title || 'Unknown Song',
     artist: currentSong.artist || 'Unknown Artist',
     album: currentSong.album || '',
+    creator: currentSong.creator || null,
+    bpm: currentSong.bpm || null,
+    currentTime: typeof currentTime === 'number' ? currentTime : 0,
     duration: currentSong.duration ?? duration,
+    paused: !isPlaying,
     imageFile: currentSong.imageFile || null,
     beatmapSetId: currentSong.beatmapSetId || null,
     beatmapId: currentSong.beatmapId || null

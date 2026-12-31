@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import MiniVUWaveform from './MiniVUWaveform';
 import './VUPanel.css';
 
-const VUPanel = ({ defaultHeight = 18, defaultEnabled = true, mode = 'padded' }) => {
+const VUPanel = ({ defaultHeight = 18, defaultEnabled = true, mode = 'padded', isPlaying = true }) => {
   const [analyser, setAnalyser] = useState(null);
   const [enabled, _setEnabled] = useState(defaultEnabled);
 
@@ -25,7 +25,7 @@ const VUPanel = ({ defaultHeight = 18, defaultEnabled = true, mode = 'padded' })
 
   return (
     <div className={`vupanel vupanel--${mode}`} title="Audio visualizer">
-      <MiniVUWaveform analyser={analyser} height={defaultHeight} active={!!analyser} />
+      <MiniVUWaveform analyser={analyser} height={defaultHeight} active={!!analyser && isPlaying} />
     </div>
   );
 };

@@ -1,8 +1,7 @@
-import { FolderOpen } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 
 const GeneralSettingsTab = ({
-  osuFolderPath,
-  onSelectFolder,
   onClearCache,
   onClose,
   scanAllMaps,
@@ -13,50 +12,51 @@ const GeneralSettingsTab = ({
   onSetCloseToTray,
   askBeforeClose,
   onSetAskBeforeClose,
-  hardwareAcceleration,
-  onSetHardwareAcceleration,
-  totalScanned,
+  totalScanned = 0,
+  stableCount = 0,
+  lazerCount = 0,
+  crossfadeDuration = 8,
+  setCrossfadeDuration,
 }) => {
-  const _handleClearCache = () => {
-    if (window.confirm('Are you sure you want to rescan the songs cache? This will rescan your osu! Songs folder and reset all cached metadata.')) {
-      onClearCache();
-      onClose();
-    }
-  };
-
-  const handleChangePath = () => {
-    onSelectFolder();
-    onClose();
-  };
+  const [pendingScanAllMaps, setPendingScanAllMaps] = useState(null);
 
   return (
     <>
-      {/* SONGS FOLDER SECTION */}
+      {/* MUSIC LIBRARY STATS SECTION */}
       <div className="settings-section settings-card">
-        <h3 className="settings-section-title">Songs Folder</h3>
-        <p className="settings-section-sub">Set or change the path to your osu! Songs folder.</p>
-        <div className="settings-folder-controls-row">
-          <button className="settings-button primary" onClick={handleChangePath}>
-            <FolderOpen size={16} /> {osuFolderPath ? 'Change Folder' : 'Select Folder'}
-          </button>
-        </div>
-        {osuFolderPath && (
-          <>
-            <div className="settings-folder-path">
-              <div className="settings-folder-path-label">Current folder:</div>
-              <div className="settings-folder-path-value" title={osuFolderPath}>
-                {osuFolderPath}
-              </div>
+        <h3 className="settings-section-title">Music Library</h3>
+        <p className="settings-section-sub">Automatically detected from osu!stable and osu!lazer on this PC.</p>
+        <div
+          className="settings-folder-stats"
+          style={{
+            marginTop: '10px',
+            padding: '12px 14px',
+            background: 'rgba(255, 255, 255, 0.05)',
+            borderRadius: '10px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: '12px',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.55)', marginBottom: '4px' }}>Total Songs</div>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--accent-color)' }}>
+              {totalScanned.toLocaleString()}
             </div>
-            {totalScanned !== undefined && (
-              <div className="settings-folder-stats" style={{ marginTop: '12px', padding: '8px', background: 'rgba(255, 255, 255, 0.05)', borderRadius: '8px' }}>
-                <div style={{ fontSize: '14px', color: 'rgba(255, 255, 255, 0.8)' }}>
-                  Total scanned: <strong style={{ color: 'var(--accent-color)' }}>{totalScanned}</strong> beatmaps
-                </div>
-              </div>
-            )}
-          </>
-        )}
+          </div>
+          <div>
+            <div style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.55)', marginBottom: '4px' }}>osu!stable</div>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>
+              {stableCount.toLocaleString()}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.55)', marginBottom: '4px' }}>osu!lazer</div>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: '#ff66aa' }}>
+              {lazerCount.toLocaleString()}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* SCAN SETTINGS SECTION */}
@@ -69,16 +69,7 @@ const GeneralSettingsTab = ({
               type="checkbox" 
               checked={scanAllMaps} 
               onChange={(e) => {
-                const next = e.target.checked;
-                const shouldForceRescan = window.confirm(
-                  'Change scan mode?\n\nYes = apply change and force a full rescan now\nNo = cancel'
-                );
-
-                if (!shouldForceRescan) return;
-
-                setScanAllMaps(next);
-                onClearCache(next);
-                onClose();
+                setPendingScanAllMaps(e.target.checked);
               }} 
             />
             <span className="switch-slider"></span>
@@ -88,6 +79,96 @@ const GeneralSettingsTab = ({
           </span>
         </div>
       </div>
+
+      {pendingScanAllMaps !== null && (
+        <div
+          onClick={() => setPendingScanAllMaps(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(0, 0, 0, 0.7)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              background: '#1a1a20',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              borderRadius: 12,
+              padding: '20px 22px',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65)',
+              color: '#fff',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+              <AlertTriangle size={20} color="var(--accent-color, #1db954)" />
+              <h4 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Change Scan Mode?</h4>
+            </div>
+            <p style={{ margin: '0 0 18px 0', fontSize: 13.5, lineHeight: 1.5, color: 'rgba(255,255,255,0.78)' }}>
+              {pendingScanAllMaps
+                ? 'Enable scanning all beatmaps (including local/unsubmitted maps without beatmapId)? This will clear the scan cache and rescan your library.'
+                : 'Disable scanning maps without beatmapId? This will clear the scan cache and rescan your library.'}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="settings-button"
+                onClick={() => setPendingScanAllMaps(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="settings-button primary"
+                onClick={() => {
+                  const next = pendingScanAllMaps;
+                  setPendingScanAllMaps(null);
+                  setScanAllMaps(next);
+                  onClearCache(next);
+                  onClose();
+                }}
+              >
+                Confirm & Rescan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CROSSFADE SECTION */}
+      {setCrossfadeDuration && (
+        <div className="settings-section settings-card">
+          <h3 className="settings-section-title">Crossfade</h3>
+          <p className="settings-section-sub">Smoothly fade out the current song and fade in the next track (0 = Off).</p>
+          <div className="duration-control-container">
+            <div className="duration-control">
+              <label className="duration-label">Crossfade Duration:</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input
+                  type="range"
+                  min="0"
+                  max="8"
+                  step="1"
+                  value={crossfadeDuration}
+                  onChange={(e) => setCrossfadeDuration(Number(e.target.value) || 0)}
+                  style={{ accentColor: 'var(--accent-color)', width: '180px', cursor: 'pointer' }}
+                />
+                <span className="duration-unit">
+                  {crossfadeDuration > 0 ? `${crossfadeDuration}s` : 'Off'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SONGS PER PAGE SECTION */}
       <div className="settings-section settings-card">
@@ -149,40 +230,6 @@ const GeneralSettingsTab = ({
         </div>
       </div>
 
-      {/* HARDWARE ACCELERATION SECTION */}
-      <div className="settings-section settings-card">
-        <h3 className="settings-section-title">Hardware Acceleration</h3>
-        <p className="settings-section-sub">Use your graphics card to improve app performance. Changes require restart.</p>
-        
-        <div className="settings-item">
-          <label className="toggle-switch">
-            <input 
-              type="checkbox" 
-              checked={hardwareAcceleration} 
-              onChange={(e) => {
-                const newValue = e.target.checked;
-                const confirmed = window.confirm(
-                  `${newValue ? 'Enable' : 'Disable'} GPU Acceleration?\n\n` +
-                  `This will ${newValue ? 'use' : 'stop using'} your graphics card to improve performance.\n\n` +
-                  'The app will restart to apply this change.\n\n' +
-                  'Continue?'
-                );
-                
-                if (confirmed) {
-                  onSetHardwareAcceleration(newValue);
-                  setTimeout(() => {
-                    window.electronAPI.appRestart();
-                  }, 500);
-                }
-              }} 
-            />
-            <span className="switch-slider"></span>
-          </label>
-          <span className="settings-discord-desc">
-            Enable GPU acceleration to improve performance (app will restart automatically).
-          </span>
-        </div>
-      </div>
     </>
   );
 };

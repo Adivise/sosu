@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost https://ipc.localhost; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: osu: http://osu.localhost https://osu.localhost; media-src 'self' blob: data: osu: http://osu.localhost https://osu.localhost; connect-src 'self' blob: ipc: http://ipc.localhost https://ipc.localhost osu: http://osu.localhost;">
     <title>Preview</title>
     <style>
         @font-face {
-            font-family: "Noto Sans";
-            src: url("./src/noto.ttf") format("truetype");
+            font-family: "TorusPro";
+            src: url("./src/TorusPro-Regular.woff") format("woff");
         }
         * {
             margin: 0;
@@ -22,7 +22,7 @@
             background: #1a1a2e;
         }
         body {
-            font-family: "Noto Sans", -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            font-family: "TorusPro", -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
         }
         #root {
             width: 100%;

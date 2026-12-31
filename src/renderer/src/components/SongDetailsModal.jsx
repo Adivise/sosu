@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Music, ExternalLink, Folder } from 'lucide-react';
+import { toOsuUrl } from '../utils/mediaUrl';
 import './SongDetailsModal.css';
 
 const SongDetailsModal = ({ isOpen, song, onClose }) => {
@@ -49,7 +50,7 @@ const SongDetailsModal = ({ isOpen, song, onClose }) => {
           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <div className="details-thumb">
               {song.imageFile ? (
-                <img src={`osu://${encodeURIComponent(song.imageFile)}`} alt={song.title} />
+                <img src={toOsuUrl(song.imageFile)} alt={song.title} />
               ) : (
                 <div className="thumb-fallback"><Music size={32} /></div>
               )}
