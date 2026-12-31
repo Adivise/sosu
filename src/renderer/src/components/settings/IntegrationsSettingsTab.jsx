@@ -14,7 +14,8 @@ const IntegrationsSettingsTab = ({
   const [copySuccess, setCopySuccess] = useState(false);
   const [serverOperation, setServerOperation] = useState(null);
 
-  // osu! Overlay Server (tosu!-compatible, independent from Widget Server)
+  // osu! Overlay Server (tosu!-compatible, independent from Widget Server, Windows only)
+  const [overlaySupported, setOverlaySupported] = useState(true);
   const [overlayRunning, setOverlayRunning] = useState(Boolean(overlayServerEnabled));
   const [overlayManagedByApp, setOverlayManagedByApp] = useState(false);
   const [overlayExternalRunning, setOverlayExternalRunning] = useState(false);
@@ -28,6 +29,14 @@ const IntegrationsSettingsTab = ({
     if (!window.electronAPI?.overlayGetStatus) return;
     try {
       const st = await window.electronAPI.overlayGetStatus();
+      const supported = st?.supported !== false;
+      setOverlaySupported(supported);
+      if (!supported) {
+        setOverlayRunning(false);
+        setOverlayManagedByApp(false);
+        setOverlayExternalRunning(false);
+        return;
+      }
       const isRunning = Boolean(st?.running);
       const isManaged = Boolean(st?.managedByApp);
       const isExternal = Boolean(st?.externalRunning) || (isRunning && !isManaged);
@@ -254,7 +263,9 @@ const IntegrationsSettingsTab = ({
         </>
       )}
 
-      {/* OVERLAY SERVER SECTION */}
+      {/* OVERLAY SERVER SECTION (Windows only) */}
+      {overlaySupported && (
+      <>
       <div className="settings-section settings-card">
         <h3 className="settings-section-title">
           <Layers size={18} />
@@ -353,6 +364,8 @@ const IntegrationsSettingsTab = ({
             </button>
           </div>
         </div>
+      )}
+      </>
       )}
     </>
   );

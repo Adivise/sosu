@@ -99,13 +99,20 @@ fn resolve_standalone_data_dir() -> std::path::PathBuf {
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--overlay-only") {
-        let port = args
-            .windows(2)
-            .find(|w| w[0] == "--port")
-            .and_then(|w| w[1].parse::<u16>().ok())
-            .unwrap_or(services::overlay_server::DEFAULT_OVERLAY_PORT);
-        let data_dir = resolve_standalone_data_dir();
-        services::overlay_server::run_standalone_overlay(data_dir.join("sosu-overlays"), port);
+        #[cfg(target_os = "windows")]
+        {
+            let port = args
+                .windows(2)
+                .find(|w| w[0] == "--port")
+                .and_then(|w| w[1].parse::<u16>().ok())
+                .unwrap_or(services::overlay_server::DEFAULT_OVERLAY_PORT);
+            let data_dir = resolve_standalone_data_dir();
+            services::overlay_server::run_standalone_overlay(data_dir.join("sosu-overlays"), port);
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            eprintln!("sosu! overlay server is only supported on Windows.");
+        }
         return;
     }
     tauri::Builder::default()

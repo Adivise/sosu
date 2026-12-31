@@ -3,7 +3,7 @@
 import { getVersion } from '@tauri-apps/api/app';
 
 /* global __APP_VERSION__ */
-export const VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.0.0';
+export const VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.0.1';
 
 export async function getAppVersion() {
   try {

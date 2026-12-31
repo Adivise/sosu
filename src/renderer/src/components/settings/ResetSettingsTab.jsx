@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { RotateCcw, Trash2, AlertTriangle } from 'lucide-react';
 
 const ResetSettingsTab = ({
@@ -10,6 +10,15 @@ const ResetSettingsTab = ({
   const [pendingAction, setPendingAction] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
+  const [overlaySupported, setOverlaySupported] = useState(true);
+
+  useEffect(() => {
+    window.electronAPI?.overlayGetStatus?.()
+      .then((st) => {
+        if (st && st.supported === false) setOverlaySupported(false);
+      })
+      .catch(() => {});
+  }, []);
 
   const runConfirmedAction = async () => {
     if (!pendingAction || isRunning) return;
@@ -97,7 +106,8 @@ const ResetSettingsTab = ({
         </div>
       </div>
 
-      {/* CLEAR OVERLAYS SECTION */}
+      {/* CLEAR OVERLAYS SECTION (Windows only) */}
+      {overlaySupported && (
       <div className="settings-section settings-card danger-zone">
         <h3 className="settings-section-title danger">Clear Overlays</h3>
         <p className="settings-section-sub danger">Remove all installed osu! overlays from the overlays folder.</p>
@@ -118,6 +128,7 @@ const ResetSettingsTab = ({
           </button>
         </div>
       </div>
+      )}
 
       {/* CLEAR CACHE SECTION */}
       <div className="settings-section settings-card danger-zone">

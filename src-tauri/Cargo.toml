@@ -1,6 +1,6 @@
 [package]
 name = "sosu"
-version = "3.0.0"
+version = "3.0.1"
 description = "A modern, feature-rich music player for osu! beatmaps"
 authors = ["Adivise"]
 license = "Apache-2.0"

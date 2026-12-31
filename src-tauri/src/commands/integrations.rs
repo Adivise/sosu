@@ -6,9 +6,10 @@ use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 
+#[cfg(target_os = "windows")]
+use crate::services::overlay_server::is_overlay_port_active;
 use crate::services::overlay_server::{
-    fetch_remote_tosu_overlays, install_tosu_overlay_from_github, is_overlay_port_active,
-    DEFAULT_OVERLAY_PORT,
+    fetch_remote_tosu_overlays, install_tosu_overlay_from_github, DEFAULT_OVERLAY_PORT,
 };
 use crate::state::AppState;
 
@@ -122,23 +123,35 @@ pub async fn overlay_start_server(
     state: State<'_, AppState>,
     port: Option<u16>,
 ) -> Result<Value, String> {
-    let p = port.unwrap_or(DEFAULT_OVERLAY_PORT);
-    let mut mgr = state.overlay_server.lock().await;
-    if mgr.is_running() || is_overlay_port_active(p).await {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, state, port);
         return Ok(json!({
             "success": false,
-            "alreadyRunning": true,
-            "error": format!("Overlay server is already running on port {}.", p),
+            "supported": false,
+            "error": "Overlay server is only supported on Windows.",
         }));
     }
-    match mgr.start(p).await {
-        Ok(info) => {
-            let _ = app
-                .opener()
-                .open_url(format!("http://localhost:{}/overlays", p), None::<&str>);
-            Ok(info)
+    #[cfg(target_os = "windows")]
+    {
+        let p = port.unwrap_or(DEFAULT_OVERLAY_PORT);
+        let mut mgr = state.overlay_server.lock().await;
+        if mgr.is_running() || is_overlay_port_active(p).await {
+            return Ok(json!({
+                "success": false,
+                "alreadyRunning": true,
+                "error": format!("Overlay server is already running on port {}.", p),
+            }));
         }
-        Err(e) => Ok(json!({ "success": false, "error": e })),
+        match mgr.start(p).await {
+            Ok(info) => {
+                let _ = app
+                    .opener()
+                    .open_url(format!("http://localhost:{}/overlays", p), None::<&str>);
+                Ok(info)
+            }
+            Err(e) => Ok(json!({ "success": false, "error": e })),
+        }
     }
 }
 
@@ -151,39 +164,60 @@ pub async fn overlay_stop_server(state: State<'_, AppState>) -> Result<Value, St
 
 #[tauri::command]
 pub async fn overlay_get_status(state: State<'_, AppState>) -> Result<Value, String> {
-    let (in_app_running, osu_attached, osu_client, port, overlays_dir) = {
-        let mgr = state.overlay_server.lock().await;
-        (
-            mgr.is_running(),
-            mgr.is_osu_attached(),
-            mgr.attached_client(),
-            mgr.port(),
-            mgr.overlays_dir().to_string_lossy().to_string(),
-        )
-    };
-    let external_running = if in_app_running {
-        false
-    } else {
-        is_overlay_port_active(port).await
-    };
-    let running = in_app_running || external_running;
-    let url = if running {
-        Some(format!("http://localhost:{}", port))
-    } else {
-        None
-    };
-    Ok(json!({
-        "running": running,
-        "managedByApp": in_app_running,
-        "externalRunning": external_running,
-        "osuAttached": osu_attached,
-        "osuClient": osu_client,
-        "port": port,
-        "url": url,
-        "managerUrl": url.as_ref().map(|u| format!("{}/overlays", u)),
-        "dashboardUrl": url.as_ref().map(|u| format!("{}/overlays/", u)),
-        "overlaysDir": overlays_dir,
-    }))
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = state;
+        return Ok(json!({
+            "supported": false,
+            "running": false,
+            "managedByApp": false,
+            "externalRunning": false,
+            "osuAttached": false,
+            "osuClient": null,
+            "port": DEFAULT_OVERLAY_PORT,
+            "url": null,
+            "managerUrl": null,
+            "dashboardUrl": null,
+            "overlaysDir": "",
+        }));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let (in_app_running, osu_attached, osu_client, port, overlays_dir) = {
+            let mgr = state.overlay_server.lock().await;
+            (
+                mgr.is_running(),
+                mgr.is_osu_attached(),
+                mgr.attached_client(),
+                mgr.port(),
+                mgr.overlays_dir().to_string_lossy().to_string(),
+            )
+        };
+        let external_running = if in_app_running {
+            false
+        } else {
+            is_overlay_port_active(port).await
+        };
+        let running = in_app_running || external_running;
+        let url = if running {
+            Some(format!("http://localhost:{}", port))
+        } else {
+            None
+        };
+        Ok(json!({
+            "supported": true,
+            "running": running,
+            "managedByApp": in_app_running,
+            "externalRunning": external_running,
+            "osuAttached": osu_attached,
+            "osuClient": osu_client,
+            "port": port,
+            "url": url,
+            "managerUrl": url.as_ref().map(|u| format!("{}/overlays", u)),
+            "dashboardUrl": url.as_ref().map(|u| format!("{}/overlays/", u)),
+            "overlaysDir": overlays_dir,
+        }))
+    }
 }
 
 #[tauri::command]
@@ -273,6 +307,7 @@ fn create_platform_overlay_shortcut(exe_path: &Path) -> Result<(), String> {
             "$ErrorActionPreference = 'Stop'; \
              $desk = [Environment]::GetFolderPath('Desktop'); \
              if ([string]::IsNullOrWhiteSpace($desk)) {{ throw 'Desktop folder is unavailable' }}; \
+             Remove-Item (Join-Path $desk 'sosu! Overlays.lnk') -Force -ErrorAction SilentlyContinue; \
              $ws = New-Object -ComObject WScript.Shell; \
              $overlay = $ws.CreateShortcut((Join-Path $desk 'sosu! overlay.lnk')); \
              $overlay.TargetPath = '{}'; $overlay.Arguments = '--overlay-only'; \
@@ -294,46 +329,10 @@ fn create_platform_overlay_shortcut(exe_path: &Path) -> Result<(), String> {
             ))
         }
     }
-    #[cfg(target_os = "linux")]
-    {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or_else(|| "Could not locate the user's home directory".to_string())?;
-        let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
-        let target = appimage.as_deref().unwrap_or(exe_path);
-        let desktop_dir = linux_desktop_dir(&home)
-            .ok_or_else(|| "Could not locate the Desktop directory".to_string())?;
-        std::fs::create_dir_all(&desktop_dir)
-            .map_err(|e| format!("Failed to create Desktop directory: {}", e))?;
-        write_linux_launcher(
-            &desktop_dir.join("sosu! overlay.desktop"),
-            "sosu! overlay",
-            target,
-            true,
-        )
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let app_path = exe_path
-            .ancestors()
-            .find(|path| path.extension().and_then(|ext| ext.to_str()) == Some("app"))
-            .ok_or_else(|| "Could not locate the sosu! application bundle".to_string())?;
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or_else(|| "Could not locate the user's home directory".to_string())?;
-        let desktop = home.join("Desktop");
-        std::fs::create_dir_all(&desktop)
-            .map_err(|e| format!("Failed to create Desktop directory: {}", e))?;
-        let destination = desktop.join("sosu! overlay.app");
-        if destination.exists() {
-            let _ = std::fs::remove_dir_all(&destination);
-        }
-        create_macos_launcher(&destination, app_path, true)
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    #[cfg(not(target_os = "windows"))]
     {
         let _ = exe_path;
-        Err("Desktop shortcuts are not supported on this platform.".to_string())
+        Err("Overlay shortcuts are only supported on Windows.".to_string())
     }
 }
 
@@ -349,14 +348,14 @@ pub fn ensure_desktop_shortcuts(state: State<'_, AppState>) -> Result<Value, Str
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(format!("Failed to read shortcut status: {}", error)),
     };
-    if marker_contents.as_deref() == Some("v2") {
+    if marker_contents.as_deref() == Some("v3") {
         return Ok(json!({ "success": true, "alreadyCreated": true }));
     }
 
     let exe_path =
         std::env::current_exe().map_err(|e| format!("Failed to locate executable: {}", e))?;
     create_platform_shortcuts(&exe_path, marker_contents.is_some())?;
-    std::fs::write(marker, "v2")
+    std::fs::write(marker, "v3")
         .map_err(|e| format!("Failed to save shortcut status: {}", e))?;
     Ok(json!({ "success": true }))
 }
@@ -398,9 +397,10 @@ fn create_windows_desktop_shortcuts(
         .replace('\'', "''");
     let legacy_cleanup = if migrate_legacy_names {
         "Remove-Item (Join-Path $desk 'SoSu.lnk') -Force -ErrorAction SilentlyContinue; \
-         Remove-Item (Join-Path $desk 'SoSu overlay.lnk') -Force -ErrorAction SilentlyContinue; "
+         Remove-Item (Join-Path $desk 'SoSu overlay.lnk') -Force -ErrorAction SilentlyContinue; \
+         Remove-Item (Join-Path $desk 'sosu! Overlays.lnk') -Force -ErrorAction SilentlyContinue; "
     } else {
-        ""
+        "Remove-Item (Join-Path $desk 'sosu! Overlays.lnk') -Force -ErrorAction SilentlyContinue; "
     };
     let script = format!(
         "$ErrorActionPreference = 'Stop'; \
@@ -465,6 +465,7 @@ fn create_linux_desktop_shortcuts(
         }
     }
 
+    let _ = std::fs::remove_file(applications_dir.join("sosu-overlay.desktop"));
     if appimage.is_some() {
         write_linux_launcher(
             &applications_dir.join("sosu.desktop"),
@@ -473,16 +474,11 @@ fn create_linux_desktop_shortcuts(
             false,
         )?;
     }
-    write_linux_launcher(
-        &applications_dir.join("sosu-overlay.desktop"),
-        "sosu! overlay",
-        target,
-        true,
-    )?;
 
     if let Some(desktop_dir) = linux_desktop_dir(&home) {
         std::fs::create_dir_all(&desktop_dir)
             .map_err(|e| format!("Failed to create Desktop directory: {}", e))?;
+        let _ = std::fs::remove_file(desktop_dir.join("sosu! overlay.desktop"));
         if migrate_legacy_names {
             for old_launcher in [
                 desktop_dir.join("SoSu.desktop"),
@@ -500,12 +496,6 @@ fn create_linux_desktop_shortcuts(
             }
         }
         write_linux_launcher(&desktop_dir.join("sosu!.desktop"), "sosu!", target, false)?;
-        write_linux_launcher(
-            &desktop_dir.join("sosu! overlay.desktop"),
-            "sosu! overlay",
-            target,
-            true,
-        )?;
     }
     Ok(())
 }
@@ -595,8 +585,8 @@ fn create_macos_desktop_shortcuts(
         }
     }
 
-    create_macos_launcher(&desktop.join("sosu!.app"), app_path, false)?;
-    create_macos_launcher(&desktop.join("sosu! overlay.app"), app_path, true)
+    let _ = std::fs::remove_dir_all(desktop.join("sosu! overlay.app"));
+    create_macos_launcher(&desktop.join("sosu!.app"), app_path, false)
 }
 
 #[cfg(target_os = "macos")]
