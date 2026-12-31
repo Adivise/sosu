@@ -1,0 +1,51 @@
+[package]
+name = "rtosu-dataprovider"
+version = "1.0.10"
+edition = "2024"
+authors = ["Raregendary"]
+description = "Vendored rtosu-dataprovider 1.0.10 with non-Windows ProcessMemory::process_image_path stub"
+license = "MIT"
+
+[features]
+default = ["pp"]
+dhat-heap = []
+instr = []
+pp = ["dep:rosu-pp", "dep:rosu-mods"]
+rosu-mem = ["dep:rosu-mem"]
+rosu-memory = ["rosu-mem"]
+
+[lib]
+name = "rtosu_dataprovider"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1.0"
+axum = { version = "0.8", features = ["ws"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.5", features = ["derive"] }
+futures-util = "0.3"
+md-5 = "0.11"
+rosu-mem = { version = "3.0", optional = true }
+rosu-mods = { version = "0.4.1", optional = true }
+rosu-pp = { version = "5.0.4", optional = true, package = "rosu-pp-gemini" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = { version = "1.0", features = ["raw_value"] }
+tokio = { version = "1", features = ["full"] }
+toml = "1.1"
+tower-http = { version = "0.7", features = ["cors", "compression-gzip", "compression-deflate"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -3592,8 +3592,6 @@ dependencies = [
 [[package]]
 name = "rtosu-dataprovider"
 version = "1.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34e94bd0c9d5cfa0f640fdd87554f723e72532d747480c5310bed344511cafc5"
 dependencies = [
  "anyhow",
  "axum",

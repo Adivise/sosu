@@ -38,7 +38,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 souvlaki = "0.8"
 raw-window-handle = "0.6"
 notify = "7"
-rtosu-dataprovider = "1.0.10"
+rtosu-dataprovider = { path = "vendor/rtosu-dataprovider" }
 rosu-pp = { version = "5.0.4", package = "rosu-pp-gemini" }
 
 [profile.release]
