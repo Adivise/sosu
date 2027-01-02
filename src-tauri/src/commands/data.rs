@@ -1,4 +1,3 @@
-use base64::Engine;
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;
@@ -29,7 +28,6 @@ pub async fn append_log(state: State<'_, AppState>, msg: String) -> Result<Value
     .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }));
     Ok(res)
 }
-
 #[tauri::command]
 pub async fn get_user_data(state: State<'_, AppState>) -> Result<Value, String> {
     let path = state.paths.user_data_file.clone();
@@ -90,61 +88,6 @@ pub async fn save_user_data(state: State<'_, AppState>, data: Value) -> Result<V
             return json!({ "success": false, "error": e.to_string() });
         }
         json!({ "success": true })
-    })
-    .await
-    .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }));
-    Ok(res)
-}
-
-#[tauri::command]
-pub async fn get_preview_data(state: State<'_, AppState>) -> Result<Value, String> {
-    let path = state.paths.preview_data_file.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        if !path.exists() {
-            return Value::Null;
-        }
-        let Ok(raw) = std::fs::read_to_string(&path) else {
-            return Value::Null;
-        };
-        if raw.trim().is_empty() {
-            return Value::Null;
-        }
-        match serde_json::from_str::<Value>(&raw) {
-            Ok(v) => v,
-            Err(_) => {
-                let _ = std::fs::remove_file(&path);
-                Value::Null
-            }
-        }
-    })
-    .await
-    .unwrap_or(Value::Null);
-    Ok(res)
-}
-
-#[tauri::command]
-pub async fn save_preview_data(state: State<'_, AppState>, data: Value) -> Result<Value, String> {
-    let path = state.paths.preview_data_file.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        let mut current = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default();
-
-        if let Some(incoming) = data.as_object() {
-            for (k, v) in incoming {
-                current.insert(k.clone(), v.clone());
-            }
-        }
-
-        match serde_json::to_string_pretty(&Value::Object(current))
-            .map_err(|e| e.to_string())
-            .and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string()))
-        {
-            Ok(_) => json!({ "success": true }),
-            Err(e) => json!({ "success": false, "error": e }),
-        }
     })
     .await
     .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }));
@@ -452,19 +395,6 @@ pub async fn get_song_difficulties(folder_path: String, osu_files: Vec<Value>) -
         }
 
         json!({ "success": true, "difficulties": difficulties })
-    })
-    .await
-    .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }))
-}
-
-#[tauri::command]
-pub async fn read_file(file_path: String) -> Value {
-    tokio::task::spawn_blocking(move || match std::fs::read(&file_path) {
-        Ok(bytes) => {
-            let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-            json!({ "success": true, "data": encoded })
-        }
-        Err(e) => json!({ "success": false, "error": e.to_string() }),
     })
     .await
     .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }))

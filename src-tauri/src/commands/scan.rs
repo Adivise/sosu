@@ -10,7 +10,6 @@ use crate::state::AppState;
 pub fn detect_osu_folders() -> Value {
     scanner::detect_osu_folders()
 }
-
 #[tauri::command]
 pub async fn select_osu_folder(app: AppHandle) -> Option<String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -103,17 +102,6 @@ pub fn watch_osu_folder(
             Ok(_) => json!({ "success": true }),
             Err(e) => json!({ "success": false, "error": e }),
         },
-        Err(e) => json!({ "success": false, "error": e.to_string() }),
-    }
-}
-
-#[tauri::command]
-pub fn unwatch_osu_folder(state: State<'_, AppState>) -> Value {
-    match state.folder_watcher.lock() {
-        Ok(mut watcher) => {
-            watcher.unwatch();
-            json!({ "success": true })
-        }
         Err(e) => json!({ "success": false, "error": e.to_string() }),
     }
 }

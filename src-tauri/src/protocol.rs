@@ -46,6 +46,13 @@ fn guess_mime(path: &std::path::Path) -> &'static str {
         Some("flac") => "audio/flac",
         Some("m4a") => "audio/mp4",
         Some("aac") => "audio/aac",
+        Some("mp4") | Some("m4v") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("ogv") => "video/ogg",
+        Some("avi") => "video/x-msvideo",
+        Some("mkv") => "video/x-matroska",
+        Some("mov") => "video/quicktime",
+        Some("flv") => "video/x-flv",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("png") => "image/png",
         Some("gif") => "image/gif",
@@ -105,7 +112,7 @@ fn extract_file_path(uri_str: &str) -> Option<PathBuf> {
     // - http://osu.localhost/<encoded_path> (Tauri v2 WebView2 on Windows)
     // - https://osu.localhost/<encoded_path>
     // - osu://localhost/<encoded_path> (Tauri v2 WebKit on macOS/Linux)
-    // - osu://<encoded_path> (Electron / fallback)
+    // - osu://<encoded_path> (fallback)
     let raw = if let Some(rest) = uri_str.strip_prefix("http://osu.localhost/") {
         rest
     } else if let Some(rest) = uri_str.strip_prefix("https://osu.localhost/") {

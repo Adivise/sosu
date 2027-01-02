@@ -1,40 +1,23 @@
-import { useState, useRef, useEffect } from 'react';
-import { X, Settings, Palette, Monitor, Filter, Database, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { X, Settings, Palette, Monitor, Blocks, Filter, Database, RotateCcw, PackageCheck, Compass } from 'lucide-react';
 import './SettingsModal.css';
 import GeneralSettingsTab from './settings/GeneralSettingsTab';
 import AppearanceSettingsTab from './settings/AppearanceSettingsTab';
 import IntegrationsSettingsTab from './settings/IntegrationsSettingsTab';
+import ModulesSettingsTab from './settings/ModulesSettingsTab';
 import FiltersSettingsTab from './settings/FiltersSettingsTab';
 import DataSettingsTab from './settings/DataSettingsTab';
 import ResetSettingsTab from './settings/ResetSettingsTab';
 
-const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onAutoDetectFolder, onRemoveFolder, discordRpcEnabled, onSetDiscordRpcEnabled, widgetServerEnabled, onSetWidgetServerEnabled, overlayServerEnabled, onSetOverlayServerEnabled, albumArtBlur, onSetAlbumArtBlur, blurIntensity, onSetBlurIntensity, accentColor, onSetAccentColor, onClearCache, minDurationValue, setMinDurationValue, itemsPerPage, setItemsPerPage, crossfadeDuration, setCrossfadeDuration, onExportData, onImportData, onImportOsuCollections, onResetSettings, onResetFull, hiddenArtists, setHiddenArtists, nameFilter, setNameFilter, nameFilterMode, setNameFilterMode, getAllArtists, filterStats, scanAllMaps, setScanAllMaps, dedupeTitlesEnabled, setDedupeTitlesEnabled, showSongBadges, onSetShowSongBadges, totalScanned, stableCount = 0, lazerCount = 0, vuEnabled, onSetVuEnabled, onSaveProfile, onLoadProfile, onDeleteProfile, onListProfiles, onExportProfile, closeToTray, onSetCloseToTray, askBeforeClose, onSetAskBeforeClose }) => {
+const SettingsModal = ({ isOpen, onClose, discordRpcEnabled, onSetDiscordRpcEnabled, albumArtBlur, onSetAlbumArtBlur, blurIntensity, onSetBlurIntensity, accentColor, onSetAccentColor, onClearCache, minDurationValue, setMinDurationValue, itemsPerPage, setItemsPerPage, crossfadeDuration, setCrossfadeDuration, onExportData, onImportData, onImportOsuCollections, onResetSettings, onResetFull, hiddenArtists, setHiddenArtists, nameFilter, setNameFilter, nameFilterMode, setNameFilterMode, getAllArtists, filterStats, scanAllMaps, setScanAllMaps, dedupeTitlesEnabled, setDedupeTitlesEnabled, showSongBadges, onSetShowSongBadges, totalScanned, stableCount = 0, lazerCount = 0, vuEnabled, onSetVuEnabled, onSaveProfile, onLoadProfile, onDeleteProfile, onListProfiles, onExportProfile, closeToTray, onSetCloseToTray, askBeforeClose, onSetAskBeforeClose }) => {
   const [activeTab, setActiveTab] = useState('general');
-  const tabsRef = useRef(null);
-
-  // Enable horizontal scroll with mouse wheel on tabs
-  useEffect(() => {
-    const tabsElement = tabsRef.current;
-    if (!tabsElement) return;
-
-    const handleWheel = (e) => {
-      const hasHorizontalScroll = tabsElement.scrollWidth > tabsElement.clientWidth;
-      if (hasHorizontalScroll && e.deltaY !== 0) {
-        e.preventDefault();
-        e.stopPropagation();
-        tabsElement.scrollLeft += e.deltaY;
-      }
-    };
-
-    tabsElement.addEventListener('wheel', handleWheel, { passive: false });
-    return () => tabsElement.removeEventListener('wheel', handleWheel);
-  }, [isOpen]);
+  const [modulesSubTab, setModulesSubTab] = useState('installed');
 
   if (!isOpen) return null;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content settings-modal" onClick={e => e.stopPropagation()}>
+      <div className="modal-content settings-modal settings-modal-wide" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Settings</h2>
           <button className="modal-close" onClick={onClose}>
@@ -42,9 +25,10 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onAutoD
           </button>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="settings-tabs" ref={tabsRef}>
-          <button 
+        <div className="settings-body">
+          {/* Sidebar Category Navigation */}
+          <nav className="settings-tabs" aria-label="Settings categories">
+          <button
             className={`settings-tab ${activeTab === 'general' ? 'active' : ''}`}
             onClick={() => setActiveTab('general')}
           >
@@ -66,6 +50,31 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onAutoD
             Integrations
           </button>
           <button 
+            className={`settings-tab ${activeTab === 'modules' ? 'active' : ''}`}
+            onClick={() => setActiveTab('modules')}
+          >
+            <Blocks size={16} />
+            Modules
+          </button>
+          {activeTab === 'modules' && (
+            <div className="settings-submenu" role="group" aria-label="Modules sections">
+              <button
+                className={`settings-subtab ${modulesSubTab === 'installed' ? 'active' : ''}`}
+                onClick={() => setModulesSubTab('installed')}
+              >
+                <PackageCheck size={14} />
+                Installed
+              </button>
+              <button
+                className={`settings-subtab ${modulesSubTab === 'browse' ? 'active' : ''}`}
+                onClick={() => setModulesSubTab('browse')}
+              >
+                <Compass size={14} />
+                Browse Modules
+              </button>
+            </div>
+          )}
+          <button
             className={`settings-tab ${activeTab === 'filters' ? 'active' : ''}`}
             onClick={() => setActiveTab('filters')}
           >
@@ -86,16 +95,12 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onAutoD
             <RotateCcw size={16} />
             Reset
           </button>
-        </div>
+          </nav>
 
-        <div className="settings-content">
+          <div className="settings-content">
           {/* GENERAL TAB */}
           {activeTab === 'general' && (
             <GeneralSettingsTab
-              osuFolderPath={osuFolderPath}
-              onSelectFolder={onSelectFolder}
-              onAutoDetectFolder={onAutoDetectFolder}
-              onRemoveFolder={onRemoveFolder}
               onClearCache={onClearCache}
               onClose={onClose}
               scanAllMaps={scanAllMaps}
@@ -135,10 +140,14 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onAutoD
             <IntegrationsSettingsTab
               discordRpcEnabled={discordRpcEnabled}
               onSetDiscordRpcEnabled={onSetDiscordRpcEnabled}
-              widgetServerEnabled={widgetServerEnabled}
-              onSetWidgetServerEnabled={onSetWidgetServerEnabled}
-              overlayServerEnabled={overlayServerEnabled}
-              onSetOverlayServerEnabled={onSetOverlayServerEnabled}
+            />
+          )}
+
+          {/* MODULES TAB */}
+          {activeTab === 'modules' && (
+            <ModulesSettingsTab
+              activeSubTab={modulesSubTab}
+              onChangeSubTab={setModulesSubTab}
             />
           )}
 
@@ -184,6 +193,7 @@ const SettingsModal = ({ isOpen, onClose, osuFolderPath, onSelectFolder, onAutoD
               onClose={onClose}
             />
           )}
+          </div>
         </div>
       </div>
     </div>

@@ -7,8 +7,6 @@ export const getSettingsSnapshot = (deps) => {
     shuffle,
     repeat,
     discordRpcEnabled,
-    widgetServerEnabled,
-    overlayServerEnabled,
     albumArtBlur,
     blurIntensity,
     accentColor,
@@ -30,8 +28,6 @@ export const getSettingsSnapshot = (deps) => {
     shuffle,
     repeat,
     discordRpcEnabled,
-    widgetServerEnabled,
-    overlayServerEnabled,
     albumArtBlur,
     blurIntensity,
     accentColor,
@@ -50,7 +46,7 @@ export const getSettingsSnapshot = (deps) => {
   };
 };
 
-export const applySettingsFromData = ({ settings, setters, normalizeEqBands, electronAPI, logPrefix }) => {
+export const applySettingsFromData = ({ settings, setters, normalizeEqBands }) => {
   if (!settings) return;
   const s = settings;
   const {
@@ -59,8 +55,6 @@ export const applySettingsFromData = ({ settings, setters, normalizeEqBands, ele
     setShuffle,
     setRepeat,
     setDiscordRpcEnabled,
-    setWidgetServerEnabled,
-    setOverlayServerEnabled,
     setAlbumArtBlur,
     setBlurIntensity,
     setAccentColor,
@@ -81,23 +75,6 @@ export const applySettingsFromData = ({ settings, setters, normalizeEqBands, ele
   if (s.shuffle !== undefined) setShuffle(s.shuffle);
   if (s.repeat !== undefined) setRepeat(s.repeat);
   if (s.discordRpcEnabled !== undefined) setDiscordRpcEnabled(s.discordRpcEnabled);
-  if (s.widgetServerEnabled !== undefined) {
-    setWidgetServerEnabled(s.widgetServerEnabled);
-    if (s.widgetServerEnabled && electronAPI) {
-      setTimeout(async () => {
-        const isRunning = await electronAPI.widgetIsRunning();
-        if (!isRunning) {
-          const result = await electronAPI.widgetStartServer(3737);
-          if (result.success) {
-            console.log(`[${logPrefix}] Auto-started widget server`);
-          }
-        }
-      }, 500);
-    }
-  }
-  if (s.overlayServerEnabled !== undefined) {
-    setOverlayServerEnabled?.(false);
-  }
   if (s.albumArtBlur !== undefined) setAlbumArtBlur(s.albumArtBlur);
   if (s.blurIntensity !== undefined) setBlurIntensity(s.blurIntensity);
   if (s.accentColor !== undefined) setAccentColor(s.accentColor);

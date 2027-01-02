@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { EyeOff } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import MainContent from './components/MainContent';
@@ -15,6 +15,7 @@ import { VERSION } from './version';
 import './App.css';
 import useLocalStorageState from './hooks/useLocalStorageState';
 import { toOsuUrl } from './utils/mediaUrl';
+import { MODULES_CHANGED_EVENT, getSurfaceActions } from './utils/moduleApi';
 import { normalizeEqBands, getContrastColor, adjustBrightness } from './utils/colorUtils';
 import { getCurrentSongs as getCurrentSongsHelper } from './utils/songFilters';
 import {
@@ -75,10 +76,7 @@ import {
 } from './handlers/saveHandlers';
 import {
   buildDiscordPayload as buildDiscordPayloadHelper,
-  buildWidgetPayload as buildWidgetPayloadHelper,
   dispatchDiscord as dispatchDiscordHelper,
-  dispatchWidget as dispatchWidgetHelper,
-  startWidgetTimeInterval as startWidgetTimeIntervalHelper,
   clearDispatchTimers as clearDispatchTimersHelper
 } from './handlers/discordWidgetHandlers';
 import useSongs from './hooks/useSongs';
@@ -112,16 +110,14 @@ function App() {
   const [autoplay, setAutoplay] = useLocalStorageState('autoplay', false, { serializer: (v) => String(v) });
   const [shuffle, setShuffle] = useLocalStorageState('shuffle', false, { serializer: (v) => String(v) });
   const [repeat, setRepeat] = useLocalStorageState('repeat', false, { serializer: (v) => String(v) });
-  const [currentView, setCurrentView] = useState('songs');
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState(null);
+  const [currentView, setCurrentView] = useLocalStorageState('currentView', 'songs');
+  const [selectedPlaylistId, setSelectedPlaylistId] = useLocalStorageState('selectedPlaylistId', null);
   // playlists are persisted to individual files on the main side rather than in localStorage or userData
   const [playlists, setPlaylists] = useState([]);
   const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showEQModal, setShowEQModal] = useState(false);
   const [discordRpcEnabled, setDiscordRpcEnabled] = useState(false);
-  const [widgetServerEnabled, setWidgetServerEnabled] = useState(false);
-  const [overlayServerEnabled, setOverlayServerEnabled] = useState(false);
   const [vuEnabled, setVuEnabled] = useLocalStorageState('vuEnabled', false);
   const [userDataLoaded, setUserDataLoaded] = useState(false);
   const [eqBands, setEqBands] = useLocalStorageState('eqBands', DEFAULT_EQ_BANDS, { serializer: JSON.stringify, deserializer: (v) => normalizeEqBands(JSON.parse(v)) });
@@ -131,14 +127,13 @@ function App() {
   const [accentColor, setAccentColor] = useLocalStorageState('accentColor', '#1db954');
   const [showSongBadges, setShowSongBadges] = useLocalStorageState('showSongBadges', true);
   const [favorites, setFavorites] = useLocalStorageState('favorites', {});
-  const [_durationFilter, setDurationFilter] = useState({ min: 0, max: Infinity });
   const [itemsPerPage, setItemsPerPage] = useLocalStorageState('itemsPerPage', 50);
   const [crossfadeDuration, setCrossfadeDuration] = useLocalStorageState('crossfadeDuration', 8);
   const [displayedSongs, setDisplayedSongs] = useState([]);
-  const [displayedSongsSourceView, setDisplayedSongsSourceView] = useState(null);
   const [songDetails, setSongDetails] = useState(null);
   const [highlightedSongId, setHighlightedSongId] = useState(null); // preview highlight id
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [activeModuleName, setActiveModuleName] = useState('');
   const pendingPreviewRef = useRef(false);
   
   // Close to tray settings
@@ -151,20 +146,98 @@ function App() {
     return registerHighlightSongEventHelper({ setHighlightedSongId });
   }, []);
 
-  // Watch for the preview window closing so we can re-enable the player UI
+  // Track installed modules so module-provided UI actions (e.g. beatmap context menu) show only when installed
+  const [installedModules, setInstalledModules] = useState([]);
   useEffect(() => {
-    if (!window.electronAPI) return;
+    const refreshModules = async () => {
+      if (!window.electronAPI?.modulesList) return;
+      try {
+        const res = await window.electronAPI.modulesList();
+        if (res?.success && Array.isArray(res.modules)) {
+          setInstalledModules(res.modules);
+        }
+      } catch (_) {}
+    };
+    refreshModules();
+    window.addEventListener(MODULES_CHANGED_EVENT, refreshModules);
+    return () => window.removeEventListener(MODULES_CHANGED_EVENT, refreshModules);
+  }, []);
+
+  const beatmapContextActions = useMemo(
+    () => getSurfaceActions(installedModules, 'beatmap-context-menu'),
+    [installedModules]
+  );
+  const playerBarActions = useMemo(
+    () => getSurfaceActions(installedModules, 'player-bar'),
+    [installedModules]
+  );
+
+  const invokeModuleAction = useCallback(async (action, song = null) => {
+    if (!action?.moduleId || !action?.id) return;
+    if (!window.electronAPI?.moduleInvokeAction) return;
+    const winCfg = action.moduleWindow || null;
+    const shouldBlockUi = !(winCfg?.hideMain || winCfg?.blockMainUi === false);
+    try {
+      if (shouldBlockUi) {
+        if (isPlaying) {
+          setIsPlaying(false);
+        }
+        setActiveModuleName(action.moduleName || action.label || action.moduleId);
+        setIsPreviewOpen(true);
+        pendingPreviewRef.current = true;
+      }
+      const res = await window.electronAPI.moduleInvokeAction(
+        action.moduleId,
+        action.id,
+        {
+          folderPath: song?.folderPath || null,
+          song: song
+            ? {
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                creator: song.creator,
+                version: song.version,
+                audioFile: song.audioFile,
+                folderPath: song.folderPath,
+                source: song.source,
+              }
+            : null,
+        }
+      );
+      if (shouldBlockUi) {
+        pendingPreviewRef.current = false;
+        if (!res || !res.success) {
+          setIsPreviewOpen(false);
+          setActiveModuleName('');
+          console.error('[Module] Action failed:', res?.error);
+        }
+      } else if (!res || !res.success) {
+        console.error('[Module] Action failed:', res?.error);
+      }
+    } catch (err) {
+      if (shouldBlockUi) {
+        pendingPreviewRef.current = false;
+        setIsPreviewOpen(false);
+        setActiveModuleName('');
+      }
+      console.error('[Module] Action error:', err);
+    }
+  }, [isPlaying]);
+
+  // Watch for a module window closing so we can re-enable the player UI
+  useEffect(() => {
+    if (!window.electronAPI?.onModuleWindowClosed) return;
     const handleClosed = () => {
-      // ignore closures that occur while we're immediately opening a new preview
+      // ignore closures that occur while we're immediately opening a new module window
       if (pendingPreviewRef.current) return;
       setIsPreviewOpen(false);
+      setActiveModuleName('');
       setHighlightedSongId(null);
     };
-    window.electronAPI.onBeatmapPlayerClosed(handleClosed);
+    window.electronAPI.onModuleWindowClosed(handleClosed);
     return () => {
-      if (window.electronAPI.removeBeatmapPlayerClosedListener) {
-        window.electronAPI.removeBeatmapPlayerClosedListener();
-      }
+      window.electronAPI?.removeModuleWindowClosedListener?.();
     };
   }, []);
 
@@ -237,82 +310,6 @@ function App() {
     handleCloseConfirmCancelHelper({ setShowCloseConfirmDialog });
   };
 
-  const openBeatmapPreview = async (song = null) => {
-    if (!song || !song.folderPath) {
-      console.error('[Preview] No song or folder path provided');
-      return;
-    }
-
-    // pause current playback and mark preview open so UI can block
-    if (isPlaying) {
-      setIsPlaying(false);
-    }
-    setIsPreviewOpen(true);
-    pendingPreviewRef.current = true;
-
-    try {
-      // send current theme to preview before opening so it matches immediately
-      try {
-        const accentHover = adjustBrightness(accentColor, 120);
-        const accentDark = adjustBrightness(accentColor, 80);
-        const accentContrast = getContrastColor(accentColor);
-        const hex = (accentColor || '#1db954').replace('#', '').trim();
-        let r = 29, g = 185, b = 84;
-        if (hex.length === 6) { r = parseInt(hex.slice(0,2), 16); g = parseInt(hex.slice(2,4), 16); b = parseInt(hex.slice(4,6), 16); }
-        if (window.electronAPI?.updateBeatmapPlayerTheme) {
-          window.electronAPI.updateBeatmapPlayerTheme({
-            accentColor,
-            accentHover,
-            accentDark,
-            accentContrast,
-            accentColorRgb: `${r}, ${g}, ${b}`
-          });
-        }
-      } catch (e) { /* ignore */ }
-
-      const result = await window.electronAPI.openBeatmapPlayer(song.folderPath);
-      pendingPreviewRef.current = false;
-      if (!result?.success) {
-        console.error('[Preview] Failed to open window:', result?.error);
-        // if the preview failed to open, clear the open flag so UI isn't blocked forever
-        setIsPreviewOpen(false);
-      } else {
-        // Ensure the newly opened preview receives theme vars — send again after window is created
-        const themePayload = {
-          accentColor,
-          accentHover: adjustBrightness(accentColor, 120),
-          accentDark: adjustBrightness(accentColor, 80),
-          accentContrast: getContrastColor(accentColor),
-          accentColorRgb: (() => {
-            const hex = (accentColor || '#1db954').replace('#', '').trim();
-            let r = 29, g = 185, b = 84;
-            if (hex.length === 6) {
-              r = parseInt(hex.slice(0, 2), 16);
-              g = parseInt(hex.slice(2, 4), 16);
-              b = parseInt(hex.slice(4, 6), 16);
-            }
-            return `${r}, ${g}, ${b}`;
-          })()
-        };
-        try {
-          const sendTheme = () => {
-            try {
-              if (window.electronAPI?.updateBeatmapPlayerTheme) {
-                window.electronAPI.updateBeatmapPlayerTheme(themePayload);
-              }
-            } catch (_e) { /* ignore */ }
-          };
-          sendTheme();
-          setTimeout(sendTheme, 120);
-        } catch (_e) { /* ignore */ }
-      }
-    } catch (err) {
-      console.error('[Preview] Error opening beatmap player:', err);
-      pendingPreviewRef.current = false;
-      setIsPreviewOpen(false);
-    }
-  };
-  
   // Advanced filters
   const [hiddenArtists, setHiddenArtists] = useLocalStorageState('hiddenArtists', ['Unknown Artist']);
   const [nameFilter, setNameFilter] = useLocalStorageState('nameFilter', '');
@@ -332,16 +329,10 @@ function App() {
     loadingProgress,
     loadSongs,
     clearSongsCache,
-    selectFolder,
-    removeFolder,
     // playback related
     playCounts,
-    setPlayCounts: _setPlayCounts,
     recentlyPlayed,
-    setRecentlyPlayed: _setRecentlyPlayed,
-    notifyPlayback,
-    clearPlayCounts,
-    clearRecentlyPlayed
+    notifyPlayback
   } = useSongs({
     scanAllMaps,
     onRestorePendingSong: (restoredSong, playbackState) => {
@@ -355,7 +346,6 @@ function App() {
 
   // Use ref to prevent duplicate initialization
   const initRef = useRef(false);
-  const autoSyncDoneRef = useRef(false); // Track if auto-sync has been done
   const autoSyncStartedRef = useRef(false); // Track if auto-sync was started (avoids StrictMode race)
 
   // Track whether we started an initial (startup) auto-sync that must finish before removing overlay
@@ -390,8 +380,6 @@ function App() {
 
     (async () => {
       if (window.electronAPI) {
-        // Send version to backend
-        await window.electronAPI.widgetSetVersion(VERSION);
         window.electronAPI.ensureDesktopShortcuts?.()
           .then((result) => {
             if (!result?.success) console.warn('[App] Could not create desktop shortcuts:', result?.error);
@@ -410,8 +398,6 @@ function App() {
           setRepeat(data.repeat ?? false);
           setOsuFolderPath(data.osuFolderPath ?? null);
           setDiscordRpcEnabled(data.discordRpcEnabled ?? false);
-          setWidgetServerEnabled(data.widgetServerEnabled ?? false);
-          setOverlayServerEnabled(data.overlayServerEnabled ?? false);
           // Load advanced filters + scan settings
           if (Array.isArray(data.hiddenArtists)) {
             setHiddenArtists(data.hiddenArtists.length === 0 ? ['Unknown Artist'] : data.hiddenArtists);
@@ -432,22 +418,6 @@ function App() {
           if (typeof data.blurIntensity === 'number') setBlurIntensity(data.blurIntensity);
           if (typeof data.accentColor === 'string') setAccentColor(data.accentColor);
 
-          // Auto-start widget server if it was enabled
-          if (data.widgetServerEnabled) {
-            setTimeout(async () => {
-              // Check if server is already running first
-              const isRunning = await window.electronAPI.widgetIsRunning();
-              if (!isRunning) {
-                const result = await window.electronAPI.widgetStartServer(3737);
-                if (result.success) {
-                  console.log('[Widget] Auto-started server');
-                }
-              }
-            }, 500);
-          }
-
-          // Overlay server is launched standalone via the `sosu! overlay` shortcut to avoid port conflicts
-          
           // Load EQ bands
           if (data.eqBands) {
             setEqBands(normalizeEqBands(data.eqBands));
@@ -456,26 +426,12 @@ function App() {
           if (typeof data.showSongBadges === 'boolean') setShowSongBadges(data.showSongBadges);
         }
 
-        // load playlists separately (migrate if necessary)
+        // load playlists separately
         try {
           if (window.electronAPI?.getPlaylists) {
             const stored = await window.electronAPI.getPlaylists();
             if (Array.isArray(stored) && stored.length > 0) {
               setPlaylists(stored);
-            } else if (data && Array.isArray(data.playlists) && data.playlists.length > 0) {
-              // migrate old list from userData
-              setPlaylists(data.playlists);
-              data.playlists.forEach((pl) => {
-                try { window.electronAPI.savePlaylist(pl); } catch (e) {}
-              });
-              // clear playlists field from the cached user data so it doesn't linger
-              try {
-                const cleaned = { ...data };
-                delete cleaned.playlists;
-                await window.electronAPI.saveUserData(cleaned);
-              } catch (e) {
-                console.warn('failed to clear playlists from userData after migration', e);
-              }
             }
           }
         } catch (e) {
@@ -521,12 +477,9 @@ function App() {
                 await loadSongs(effectiveFolder, false, false);
                 // mark done here as well in case loading toggles quickly
                 try { initialAutoSyncDoneRef.current = true; } catch(e) {}
-                // mark overall auto-sync done
-                try { autoSyncDoneRef.current = true; } catch(e) {}
               } catch (err) {
                 console.error('[App] Auto-sync failed during startup:', err);
                 try { initialAutoSyncDoneRef.current = true; } catch(e) {}
-                try { autoSyncDoneRef.current = true; } catch(e) {}
               }
             } else {
               // Auto-sync has been started previously (or completed) — show cached songs immediately then do a background incremental scan
@@ -571,7 +524,6 @@ function App() {
               // run scan and show loading UI
               await loadSongs(effectiveFolder, false, true);
               try { initialAutoSyncDoneRef.current = true; } catch (e) {}
-              try { autoSyncDoneRef.current = true; } catch (e) {}
             } else {
               // background load
               setTimeout(async () => { await loadSongs(effectiveFolder, false, false); }, 100);
@@ -612,19 +564,6 @@ function App() {
         b = parseInt(hex.slice(4,6), 16);
       }
       document.documentElement.style.setProperty('--accent-color-rgb', `${r}, ${g}, ${b}`);
-
-      // Send theme vars to beatmap preview window (runtime sync)
-      try {
-        if (window.electronAPI?.updateBeatmapPlayerTheme) {
-          window.electronAPI.updateBeatmapPlayerTheme({
-            accentColor,
-            accentHover,
-            accentDark,
-            accentContrast,
-            accentColorRgb: `${r}, ${g}, ${b}`
-          });
-        }
-      } catch (err) { /* ignore */ }
     }
   }, [accentColor]);
 
@@ -674,8 +613,6 @@ function App() {
       repeat,
       osuFolderPath,
       discordRpcEnabled,
-      widgetServerEnabled,
-      overlayServerEnabled,
       vuEnabled,
       minDurationValue,
       itemsPerPage,
@@ -711,7 +648,7 @@ function App() {
       }
     };
     // Added `vuEnabled` so toggling the VU meter triggers a save immediately
-  }, [userDataLoaded, volume, autoplay, shuffle, repeat, osuFolderPath, discordRpcEnabled, widgetServerEnabled, overlayServerEnabled, vuEnabled, minDurationValue, itemsPerPage, albumArtBlur, blurIntensity, accentColor, showSongBadges, hiddenArtists, nameFilter, nameFilterMode, scanAllMaps, dedupeTitlesEnabled, currentSong, duration, eqBands, recentlyPlayed, playCounts]);
+  }, [userDataLoaded, volume, autoplay, shuffle, repeat, osuFolderPath, discordRpcEnabled, vuEnabled, minDurationValue, itemsPerPage, albumArtBlur, blurIntensity, accentColor, showSongBadges, hiddenArtists, nameFilter, nameFilterMode, scanAllMaps, dedupeTitlesEnabled, currentSong, duration, eqBands, recentlyPlayed, playCounts]);
 
   // Set window title based on current song
   useEffect(() => {
@@ -737,8 +674,6 @@ function App() {
       repeat,
       osuFolderPath,
       discordRpcEnabled,
-      widgetServerEnabled,
-      overlayServerEnabled,
       vuEnabled,
       minDurationValue,
       itemsPerPage,
@@ -828,23 +763,15 @@ function App() {
     }
   }, [currentSong?.id, isPlaying, currentTime, duration, userDataLoaded]);
 
-  // Throttled Discord Rich Presence and Widget updates to avoid spamming IPC on every timeupdate
+  // Throttled Discord Rich Presence updates to avoid spamming IPC on every timeupdate
   const DISPATCH_THROTTLE = 1000; // ms
   const lastDiscordSentRef = useRef(0);
   const pendingDiscordTimerRef = useRef(null);
   const pendingDiscordPayloadRef = useRef(null);
-  const lastWidgetSentRef = useRef(0);
-  const pendingWidgetTimerRef = useRef(null);
-  const pendingWidgetPayloadRef = useRef(null);
   const prevDiscordSongIdRef = useRef(null);
   const prevIsPlayingRef = useRef(null);
   const prevDiscordTimeRef = useRef(0);
   const prevDiscordEnabledRef = useRef(false);
-  const currentTimeRef = useRef(0);
-
-  useEffect(() => {
-    currentTimeRef.current = currentTime;
-  }, [currentTime]);
 
   useEffect(() => {
     // Determine whether this is a song change, play/pause toggle, or manual seek
@@ -859,10 +786,8 @@ function App() {
     prevDiscordTimeRef.current = currentTime;
 
     const discordPayload = buildDiscordPayloadHelper({ currentSong, isPlaying, currentTime, duration });
-    const widgetPayload = buildWidgetPayloadHelper({ currentSong, isPlaying, currentTime, duration });
 
     // Dispatch with immediate=true for song change / pause / resume / seek events
-    const immediate = songChanged || isPlayingChanged || !isPlaying || seeked;
     const shouldUpdateDiscord = enabledChanged || songChanged || isPlayingChanged || seeked;
 
     if (discordRpcEnabled) {
@@ -889,33 +814,10 @@ function App() {
       });
     }
 
-    // Send metadata updates as before
-    dispatchWidgetHelper({
-      electronAPI: window.electronAPI,
-      payload: widgetPayload,
-      immediate,
-      throttleMs: DISPATCH_THROTTLE,
-      lastSentRef: lastWidgetSentRef,
-      pendingTimerRef: pendingWidgetTimerRef,
-      pendingPayloadRef: pendingWidgetPayloadRef
-    });
-
-    // If playing and widget server enabled, start a fast interval to send currentTime-only updates
-    // This enables near-realtime currentTime updates without spamming metadata updates
-    const intervalId = startWidgetTimeIntervalHelper({
-      electronAPI: window.electronAPI,
-      widgetServerEnabled,
-      isPlaying,
-      currentSong,
-      currentTimeRef
-    });
-
-    // Cleanup scheduled timers on unmount / when dependencies change
     return () => {
-      clearDispatchTimersHelper({ pendingDiscordTimerRef, pendingWidgetTimerRef });
-      if (intervalId) clearInterval(intervalId);
+      clearDispatchTimersHelper({ pendingDiscordTimerRef });
     };
-  }, [discordRpcEnabled, currentSong, isPlaying, currentTime, duration, widgetServerEnabled]);
+  }, [discordRpcEnabled, currentSong, isPlaying, currentTime, duration]);
 
   useEffect(() => {
     // Also apply a global class to immediately hide/show badges even if some components didn't re-render yet
@@ -930,17 +832,29 @@ function App() {
     }
   }, [showSongBadges]);
 
-  // Forward playback progress to songs hook for play count & recently played tracking
+  // Enrich module playback state so all modules (miniplayer, widgets, etc.) receive complete metadata
   useEffect(() => {
     if (notifyPlayback) {
       notifyPlayback({ currentSong, isPlaying, currentTime, duration });
     }
-    if (window.electronAPI?.updateMiniPlayerState) {
-      window.electronAPI.updateMiniPlayerState({
+    if (window.electronAPI?.moduleUpdatePlaybackState) {
+      window.electronAPI.moduleUpdatePlaybackState({
         title: currentSong?.title || 'No song playing',
+        titleUnicode: currentSong?.titleUnicode || null,
         artist: currentSong?.artist || '',
+        artistUnicode: currentSong?.artistUnicode || null,
+        album: currentSong?.album || '',
+        creator: currentSong?.creator || null,
+        audioFilename: currentSong?.audioFilename || null,
+        bpm: currentSong?.bpm || null,
+        difficulty: currentSong?.difficulty || null,
+        version: currentSong?.version || null,
+        mode: typeof currentSong?.mode === 'number' ? currentSong.mode : null,
+        beatmapSetId: currentSong?.beatmapSetId || null,
+        beatmapId: currentSong?.beatmapId || null,
         imageFile: currentSong?.imageFile || null,
         isPlaying,
+        paused: !isPlaying,
         currentTime,
         duration,
         accentColor,
@@ -1041,41 +955,22 @@ function App() {
     }
   }, [songs, currentSong]);
 
-  // Previously we would stop playback when filters/search hid the current song.
-  // That behavior was surprising — keep playback running even if the song isn't visible in the list.
-  // Note: we still stop playback when the song is actually removed from the library (see other effect above).
-  useEffect(() => {
-    // No-op: do not clear playback when a song is filtered out by search or filters.
-    // This preserves playback while the user types in the SearchBar or adjusts filters.
-  }, [displayedSongs, currentSong, currentView, displayedSongsSourceView]);
-
   // Cache clearing and scanning handled by `useSongs` hook (clearSongsCache)
-
-
 
   const handleResetSettings = async () => {
     await resetSettingsToDefaultsHelper({
-      electronAPI: window.electronAPI,
       DEFAULT_EQ_BANDS,
       setVolume,
       setAutoplay,
       setShuffle,
       setRepeat,
-      setPlaylists,
-      setOsuFolderPath,
       setDiscordRpcEnabled,
-      setWidgetServerEnabled,
-      setOverlayServerEnabled,
       setEqBands,
       setAlbumArtBlur,
       setBlurIntensity,
       setAccentColor,
       setVuEnabled,
       setShowSongBadges,
-      clearRecentlyPlayed,
-      setFavorites,
-      clearPlayCounts,
-      setDurationFilter,
       setMinDurationValue,
       setItemsPerPage,
       setCrossfadeDuration,
@@ -1084,13 +979,6 @@ function App() {
       setNameFilterMode,
       setScanAllMaps,
       setDedupeTitlesEnabled,
-      setDisplayedSongs,
-      setCurrentSong,
-      setIsPlaying,
-      setCurrentTime,
-      setDuration,
-      setSelectedPlaylistId,
-      setCurrentView,
       setCloseToTray,
       setAskBeforeClose
     });
@@ -1268,16 +1156,16 @@ function App() {
   const mediaHandlersRef = useRef({ handleNext: null, handlePrevious: null, handlePlayPause: null });
   mediaHandlersRef.current = { handleNext, handlePrevious, handlePlayPause };
 
-  // Listen for control actions from the Always-on-Top Mini Player window
+  // Listen for playback control actions from installed module windows (e.g. sosu-miniplayer)
   useEffect(() => {
     const api = window.electronAPI;
-    if (!api?.onMiniPlayerControl) return;
-    api.onMiniPlayerControl((action) => {
+    if (!api?.onModulePlaybackControl) return;
+    api.onModulePlaybackControl((action) => {
       if (action === 'play-pause') mediaHandlersRef.current.handlePlayPause?.();
       else if (action === 'next') mediaHandlersRef.current.handleNext?.();
       else if (action === 'previous') mediaHandlersRef.current.handlePrevious?.();
     });
-    return () => api.removeMiniPlayerControlListener?.();
+    return () => api.removeModulePlaybackControlListener?.();
   }, []);
 
   useEffect(() => {
@@ -1374,8 +1262,6 @@ function App() {
       shuffle,
       repeat,
       discordRpcEnabled,
-      widgetServerEnabled,
-      overlayServerEnabled,
       albumArtBlur,
       blurIntensity,
       accentColor,
@@ -1405,8 +1291,6 @@ function App() {
         setShuffle,
         setRepeat,
         setDiscordRpcEnabled,
-        setWidgetServerEnabled,
-        setOverlayServerEnabled,
         setAlbumArtBlur,
         setBlurIntensity,
         setAccentColor,
@@ -1525,7 +1409,6 @@ function App() {
             onImportPlaylistRequest={() => importPlaylistInputRef.current?.click()}
             onSelectPlaylist={handleSelectPlaylist}
             selectedPlaylistId={selectedPlaylistId}
-            onOpenBeatmapPreview={() => openBeatmapPreview(null)}
           />
 
           {/* hidden file input used for importing playlist JSON(s) */}
@@ -1541,24 +1424,8 @@ function App() {
           <SettingsModal
             isOpen={showSettingsModal}
             onClose={() => setShowSettingsModal(false)}
-            osuFolderPath={osuFolderPath}
-            onSelectFolder={selectFolder}
-            onAutoDetectFolder={async () => {
-              if (!window.electronAPI?.detectOsuFolders) return;
-              const detected = await window.electronAPI.detectOsuFolders();
-              if (!detected?.primary) {
-                alert('Could not auto-detect osu! or osu!lazer folder on this PC.');
-                return;
-              }
-              await loadSongs(detected.primary, true, true);
-            }}
-            onRemoveFolder={removeFolder}
             discordRpcEnabled={discordRpcEnabled}
             onSetDiscordRpcEnabled={setDiscordRpcEnabled}
-            widgetServerEnabled={widgetServerEnabled}
-            onSetWidgetServerEnabled={setWidgetServerEnabled}
-            overlayServerEnabled={overlayServerEnabled}
-            onSetOverlayServerEnabled={setOverlayServerEnabled}
             albumArtBlur={albumArtBlur}
             onSetAlbumArtBlur={setAlbumArtBlur}
             blurIntensity={blurIntensity}
@@ -1679,7 +1546,6 @@ function App() {
             itemsPerPage={itemsPerPage}
             onDisplayedSongsChange={(list) => {
               setDisplayedSongs(list);
-              setDisplayedSongsSourceView(currentView);
             }}
             onCreatePlaylist={() => setShowCreatePlaylistModal(true)}
             onToggleFavorite={(songId) => {
@@ -1704,7 +1570,8 @@ function App() {
               });
             }}
             onOpenSongDetails={(song) => setSongDetails(song)}
-            onOpenBeatmapPreview={(song) => openBeatmapPreview(song)}
+            beatmapContextActions={beatmapContextActions}
+            onInvokeModuleAction={invokeModuleAction}
             onPreviewSelect={(song) => {
               // Preview-select: only set UI highlight, do NOT change playback
               setHighlightedSongId(song ? song.id : null);
@@ -1730,7 +1597,8 @@ function App() {
           isPlaying={isPlaying}
           controlsDisabled={isPreviewOpen}
           crossfadeDuration={crossfadeDuration}
-          onOpenMiniPlayer={() => window.electronAPI?.openMiniPlayer?.()}
+          playerBarActions={playerBarActions}
+          onInvokeModuleAction={invokeModuleAction}
           onPlayPause={handlePlayPause}
           onNext={handleNext}
           onPrevious={handlePrevious}
@@ -1761,15 +1629,16 @@ function App() {
           showEQModal={showEQModal}
           onOpenEQModal={() => setShowEQModal(true)}
           vuEnabled={vuEnabled}
-          onOpenBeatmapPreview={(song) => openBeatmapPreview(song)}
         />
 
-        {/* overlay that blocks interaction while preview window is open */}
+        {/* overlay that blocks interaction while a module window is open */}
         {isPreviewOpen && (
           <div className="preview-blocker-overlay">
             <div className="preview-blocker-inner">
               <EyeOff className="preview-blocker-icon" />
-              <div className="preview-blocker-message">Preview open – close it to return to player</div>
+              <div className="preview-blocker-message">
+                {`${activeModuleName || 'Module'} is open – close it to return to player`}
+              </div>
             </div>
           </div>
         )}

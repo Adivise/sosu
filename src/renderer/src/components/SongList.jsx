@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import SongItem from './SongItem';
 import './SongList.css';
 
-const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect = null, currentSong, songDurations, isPlaylist, onRemoveFromPlaylist, allSongs, onAddToPlaylist, playlists, showSongBadges = true, favorites = {}, onToggleFavorite, isPlayingNow = false, itemsPerPage = 50, currentPage: controlledPage, onPageChange, onAddArtistToFilter = null, onOpenSongDetails = null, onOpenBeatmapPreview = null, onClearPreview = null, onCreatePlaylist = null, highlightedSongId = null, playCounts = {}, isMostPlayed = false, viewKey = null }) => {
+const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect = null, currentSong, songDurations, isPlaylist, onRemoveFromPlaylist, allSongs, onAddToPlaylist, playlists, showSongBadges = true, favorites = {}, onToggleFavorite, isPlayingNow = false, itemsPerPage = 50, currentPage: controlledPage, onPageChange, onAddArtistToFilter = null, onOpenSongDetails = null, beatmapContextActions = [], onInvokeModuleAction = null, onClearPreview = null, onCreatePlaylist = null, highlightedSongId = null, playCounts = {}, isMostPlayed = false, viewKey = null }) => {
   const [internalPage, setInternalPage] = useState(1);
   const internalListRef = useRef(null);
   const listRef = listRefProp != null ? listRefProp : internalListRef;
@@ -37,10 +37,14 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
     return null;
   };
 
-  // Restore scroll position when songs change or viewKey changes. Support both controlled and uncontrolled pagination.
+  // Restore scroll position when songs finish loading or viewKey changes. Support both controlled and uncontrolled pagination.
+  const isRestoringScrollRef = useRef(false);
   useEffect(() => {
     // Set page to 1 only for uncontrolled pagination
     if (!isControlled) setInternalPage(1);
+
+    // Do not restore or clobber scroll while songs are still loading
+    if (songs.length === 0) return;
 
     // Find the nearest scrollable container (e.g., .main-content-body). Fallback to the list element.
     const scrollEl = listRef.current?.closest?.('.main-content-body') || listRef.current;
@@ -50,13 +54,20 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
       try {
         const key = viewKey ? `sosu:scroll:${viewKey}` : null;
         if (key) {
-          const saved = sessionStorage.getItem(key);
-          if (typeof console !== 'undefined' && console.debug) console.debug('[SongList] restore scroll', { viewKey, key, saved });
+          const saved = localStorage.getItem(key);
           if (saved != null) {
-            const val = Math.max(0, Math.min(scrollEl.scrollHeight, parseInt(saved, 10) || 0));
-            // Defer to next frame to ensure layout finished
+            const target = Math.max(0, parseInt(saved, 10) || 0);
+            isRestoringScrollRef.current = true;
+            // Defer to ensure paginated rows are painted before applying scrollTop
             requestAnimationFrame(() => requestAnimationFrame(() => {
-              try { scrollEl.scrollTop = val; if (typeof console !== 'undefined' && console.debug) console.debug('[SongList] applied scrollTop', val); } catch (err) { console.error('[SongList] failed apply scroll', err); }
+              try {
+                const clamped = Math.max(0, Math.min(scrollEl.scrollHeight, target));
+                scrollEl.scrollTop = clamped;
+              } catch (err) {
+                console.error('[SongList] failed apply scroll', err);
+              } finally {
+                setTimeout(() => { isRestoringScrollRef.current = false; }, 120);
+              }
             }));
             return;
           }
@@ -172,53 +183,44 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
     }
   };
 
-  // Persist scroll position per viewKey (debounced)
+  // Persist scroll position per viewKey to localStorage (debounced + flush on unload)
   useEffect(() => {
-    // Compute the scroll element at the start of the effect so we capture the right element for the lifetime
+    if (songs.length === 0) return;
     const el = listRef.current?.closest?.('.main-content-body') || listRef.current;
     if (!el || !viewKey) return;
 
+    const key = `sosu:scroll:${viewKey}`;
     let timer = null;
     let lastSaved = null;
 
-    const handler = () => {
+    const flushNow = () => {
+      if (isRestoringScrollRef.current) return;
       try {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(() => {
-          try {
-            lastSaved = el.scrollTop;
-            sessionStorage.setItem(`sosu:scroll:${viewKey}`, String(lastSaved));
-            if (typeof console !== 'undefined' && console.debug) console.debug('[SongList] saved scroll', { viewKey, scrollTop: lastSaved });
-          } catch (e) {}
-        }, 150);
+        lastSaved = el.scrollTop;
+        localStorage.setItem(key, String(lastSaved));
       } catch (e) {}
     };
 
-    // Attach listener; do NOT overwrite an existing saved scroll on mount to avoid clobber during restore
-    el.addEventListener('scroll', handler, { passive: true });
-    try {
-      const key = `sosu:scroll:${viewKey}`;
-      const existing = sessionStorage.getItem(key);
-      if (existing == null) {
-        // Only snapshot if nothing saved yet (avoids overwriting a restored value before it applies)
-        lastSaved = el.scrollTop;
-        sessionStorage.setItem(key, String(lastSaved));
-        if (typeof console !== 'undefined' && console.debug) console.debug('[SongList] initial snapshot scroll (no existing)', { viewKey, scrollTop: lastSaved });
-      } else {
-        if (typeof console !== 'undefined' && console.debug) console.debug('[SongList] preserved existing saved scroll on mount', { viewKey, saved: existing });
-      }
-    } catch (e) {}
+    const handler = () => {
+      if (isRestoringScrollRef.current) return;
+      try {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(flushNow, 150);
+      } catch (e) {}
+    };
 
-    // save on unmount or when viewKey changes - write only if we have a recent local snapshot
+    el.addEventListener('scroll', handler, { passive: true });
+    window.addEventListener('beforeunload', flushNow);
+    window.addEventListener('pagehide', flushNow);
+
     return () => {
       el.removeEventListener('scroll', handler);
+      window.removeEventListener('beforeunload', flushNow);
+      window.removeEventListener('pagehide', flushNow);
       if (timer) { clearTimeout(timer); }
       try {
         if (lastSaved != null) {
-          sessionStorage.setItem(`sosu:scroll:${viewKey}`, String(lastSaved));
-          if (typeof console !== 'undefined' && console.debug) console.debug('[SongList] cleanup saved scroll', { viewKey, scrollTop: lastSaved });
-        } else {
-          if (typeof console !== 'undefined' && console.debug) console.debug('[SongList] cleanup no local scroll changes to save', { viewKey });
+          localStorage.setItem(key, String(lastSaved));
         }
       } catch (e) {}
     };
@@ -265,7 +267,8 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
               onToggleFavorite={onToggleFavorite}
               onAddArtistToFilter={onAddArtistToFilter}
               onOpenSongDetails={onOpenSongDetails}
-              onOpenBeatmapPreview={onOpenBeatmapPreview}
+              beatmapContextActions={beatmapContextActions}
+              onInvokeModuleAction={onInvokeModuleAction}
               playCount={playCounts?.[song.id] || 0}
               isMostPlayed={isMostPlayed}
             />
@@ -298,7 +301,8 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
                     onToggleFavorite={onToggleFavorite}
                     onAddArtistToFilter={onAddArtistToFilter}
                     onOpenSongDetails={onOpenSongDetails}
-                    onOpenBeatmapPreview={onOpenBeatmapPreview}
+                    beatmapContextActions={beatmapContextActions}
+                    onInvokeModuleAction={onInvokeModuleAction}
                     playCount={playCounts?.[dup.id] || 0}
                     isMostPlayed={false}
                     isDuplicate={true}
@@ -337,7 +341,8 @@ const SongList = ({ listRef: listRefProp, songs, onSongSelect, onPreviewSelect =
                     onToggleFavorite={onToggleFavorite}
                     onAddArtistToFilter={onAddArtistToFilter}
                     onOpenSongDetails={onOpenSongDetails}
-                    onOpenBeatmapPreview={onOpenBeatmapPreview}
+                    beatmapContextActions={beatmapContextActions}
+                    onInvokeModuleAction={onInvokeModuleAction}
                     playCount={playCounts?.[diff.id] || 0}
                     isMostPlayed={false}
                     isDuplicate={true}

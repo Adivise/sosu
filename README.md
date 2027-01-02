@@ -58,18 +58,18 @@
 
 ### Windows Users
 - Download the Windows NSIS installer (`*-setup.exe`) from the [latest release](https://github.com/Adivise/sosu/releases/latest).
-- The installer adds **sosu!** and **sosu! overlay** shortcuts to the Desktop.
+- The installer adds a **sosu!** shortcut to the Desktop.
 
 ### macOS Users
 > **Note:** The macOS build is currently in **beta test**. There may be bugs or missing features. Please report any issues you encounter.
 - Download the DMG from the [latest release](https://github.com/Adivise/sosu/releases/latest) and drag the app into Applications.
-- On first launch, the app adds **sosu!** and **sosu! overlay** launchers to the Desktop.
+- On first launch, the app adds a **sosu!** launcher to the Desktop.
 - You may need to right-click and choose "Open" on first launch if the app is not notarized.
 
 ### Linux Users
 > **Note:** The Linux build is currently in **beta test**. There may be bugs or missing features. Please report any issues you encounter.
 - Choose the AppImage, Debian package, or RPM package from the [latest release](https://github.com/Adivise/sosu/releases/latest).
-- Debian and RPM installs add the **sosu! overlay** launcher to the applications menu. On first launch, the app also creates **sosu!** and **sosu! overlay** Desktop launchers when a Desktop folder is available.
+- On first launch, the app creates a **sosu!** Desktop launcher when a Desktop folder is available.
 
 > **Note:** `.sig` and `latest.json` files are used by the auto-updater. Download the installer or package for your platform.
 

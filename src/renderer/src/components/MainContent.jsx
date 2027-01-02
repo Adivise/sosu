@@ -27,7 +27,8 @@ const MainContent = ({
   onDisplayedSongsChange,
   onAddArtistToFilter = null, // handler from App to add artist to hidden list
   onOpenSongDetails = null,
-  onOpenBeatmapPreview = null,
+  beatmapContextActions = [],
+  onInvokeModuleAction = null,
   onPreviewSelect = null,
   onClearPreview = null,
   onCreatePlaylist = null,
@@ -53,34 +54,25 @@ const MainContent = ({
   });
   const [durationFilter, setDurationFilter] = useState({ min: 0, max: Infinity });
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
-  const [pageByView, setPageByView] = useState({});
+  const [pageByView, setPageByView] = useState(() => {
+    const pages = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('sosu:page:')) {
+          const view = key.slice('sosu:page:'.length);
+          const val = Math.max(1, parseInt(localStorage.getItem(key), 10) || 1);
+          pages[view] = val;
+        }
+      }
+    } catch (e) {}
+    return pages;
+  });
   const [isRenamingPlaylist, setIsRenamingPlaylist] = useState(false);
   const [renamePlaylistValue, setRenamePlaylistValue] = useState('');
   const renameInputRef = useRef(null);
   const [modeSortIndex, setModeSortIndex] = useState(0);
 
-  // Restore saved per-view pages from sessionStorage on mount
-  useEffect(() => {
-    try {
-      const pages = {};
-      for (let i = 0; i < sessionStorage.length; i++) {
-        const key = sessionStorage.key(i);
-        if (key && key.startsWith('sosu:page:')) {
-          const view = key.slice('sosu:page:'.length);
-          const val = Math.max(1, parseInt(sessionStorage.getItem(key), 10) || 1);
-          pages[view] = val;
-        }
-      }
-      if (Object.keys(pages).length > 0) {
-        if (typeof console !== 'undefined' && console.debug) console.debug('[MainContent] restoring saved pages', pages);
-        // Merge saved pages so they win over any existing defaults
-        setPageByView(prev => ({ ...prev, ...pages }));
-      }
-    } catch (e) {}
-  }, []);
-
-  // Skip resetting pages on initial mount (we restore saved pages first)
-  const _skipPageResetOnMountRef = React.useRef(false);
   const listRef = React.useRef(null);
 
   // Persist sort settings
@@ -133,51 +125,50 @@ const MainContent = ({
   const currentPageForView = pageByView[viewKey] || 1;
 
   // Track previous dependency values so we can tell what changed (view vs filters)
-  const prevDepsRef = React.useRef({ viewKey, debouncedQuery, minDurationValue, durationMin: durationFilter.min, durationMax: durationFilter.max, sortBy, sortDuration, nameFilter });
+  const prevDepsRef = React.useRef({ viewKey, debouncedQuery, minDurationValue, durationMin: durationFilter.min, durationMax: durationFilter.max, sortBy, sortDuration, nameFilter, modeSortIndex });
 
   // If user changes search query or filters, reset the current page for this view to 1
   useEffect(() => {
-    // Avoid resetting to page 1 during initial mount when we've restored saved pages
-    if (!_skipPageResetOnMountRef.current) {
-      _skipPageResetOnMountRef.current = true;
-      if (typeof console !== 'undefined' && console.debug) console.debug('[MainContent] skipped initial page reset', { viewKey });
-      // Initialize prevDeps to current values
-      prevDepsRef.current = { viewKey, debouncedQuery, minDurationValue, durationMin: durationFilter.min, durationMax: durationFilter.max, sortBy, sortDuration, nameFilter };
-      return;
-    }
-
     // Determine what changed: view only vs filters
     const prev = prevDepsRef.current || {};
     const viewChanged = prev.viewKey !== viewKey;
-    const filtersChanged = prev.debouncedQuery !== debouncedQuery || prev.minDurationValue !== minDurationValue || prev.durationMin !== durationFilter.min || prev.durationMax !== durationFilter.max || prev.sortBy !== sortBy || prev.sortDuration !== sortDuration || prev.nameFilter !== nameFilter;
+    const filtersChanged =
+      prev.debouncedQuery !== debouncedQuery ||
+      prev.minDurationValue !== minDurationValue ||
+      prev.durationMin !== durationFilter.min ||
+      prev.durationMax !== durationFilter.max ||
+      prev.sortBy !== sortBy ||
+      prev.sortDuration !== sortDuration ||
+      prev.nameFilter !== nameFilter ||
+      prev.modeSortIndex !== modeSortIndex;
+
+    if (!viewChanged && !filtersChanged) {
+      return;
+    }
 
     if (viewChanged && !filtersChanged) {
       // Attempt to restore saved page for this view if present
       try {
-        const saved = sessionStorage.getItem(`sosu:page:${viewKey}`);
+        const saved = localStorage.getItem(`sosu:page:${viewKey}`);
         if (saved != null) {
           const v = Math.max(1, parseInt(saved, 10) || 1);
           setPageByView(prev => ({ ...prev, [viewKey]: v }));
-          if (typeof console !== 'undefined' && console.debug) console.debug('[MainContent] restored page for view change', { viewKey, restoredPage: v });
-          // update prev and return
-          prevDepsRef.current = { viewKey, debouncedQuery, minDurationValue, durationMin: durationFilter.min, durationMax: durationFilter.max, sortBy, sortDuration, nameFilter };
+          prevDepsRef.current = { viewKey, debouncedQuery, minDurationValue, durationMin: durationFilter.min, durationMax: durationFilter.max, sortBy, sortDuration, nameFilter, modeSortIndex };
           return;
         }
       } catch (e) {}
 
       // No saved value -> reset to 1
       setPageByView(prev => ({ ...prev, [viewKey]: 1 }));
-      try { sessionStorage.setItem(`sosu:page:${viewKey}`, '1'); } catch (e) {}
-      if (typeof console !== 'undefined' && console.debug) console.debug('[MainContent] reset page to 1 (no saved) on view change', { viewKey });
-    } else {
-      // Filters changed (or both changed) -> reset to 1
+      try { localStorage.setItem(`sosu:page:${viewKey}`, '1'); } catch (e) {}
+    } else if (filtersChanged) {
+      // Filters changed -> reset to 1
       setPageByView(prev => ({ ...prev, [viewKey]: 1 }));
-      try { sessionStorage.setItem(`sosu:page:${viewKey}`, '1'); } catch (e) {}
-      if (typeof console !== 'undefined' && console.debug) console.debug('[MainContent] resetting page to 1 due to filter/view change', { viewKey });
+      try { localStorage.setItem(`sosu:page:${viewKey}`, '1'); } catch (e) {}
     }
 
     // Update previous dependency snapshot
-    prevDepsRef.current = { viewKey, debouncedQuery, minDurationValue, durationMin: durationFilter.min, durationMax: durationFilter.max, sortBy, sortDuration, nameFilter };
+    prevDepsRef.current = { viewKey, debouncedQuery, minDurationValue, durationMin: durationFilter.min, durationMax: durationFilter.max, sortBy, sortDuration, nameFilter, modeSortIndex };
   }, [viewKey, debouncedQuery, minDurationValue, durationFilter.min, durationFilter.max, sortBy, sortDuration, nameFilter, modeSortIndex]);
 
   const filteredSongs = useMemo(() => {
@@ -653,11 +644,12 @@ const MainContent = ({
                 ...prev,
                 [viewKey]: page
               }));
-              try { sessionStorage.setItem(`sosu:page:${viewKey}`, String(page)); if (typeof console !== 'undefined' && console.debug) console.debug('[MainContent] saved page change', { viewKey, page }); } catch (e) {}
+              try { localStorage.setItem(`sosu:page:${viewKey}`, String(page)); } catch (e) {}
             }}
             onAddArtistToFilter={onAddArtistToFilter}
             onOpenSongDetails={onOpenSongDetails}
-            onOpenBeatmapPreview={onOpenBeatmapPreview}
+            beatmapContextActions={beatmapContextActions}
+            onInvokeModuleAction={onInvokeModuleAction}
             onPreviewSelect={onPreviewSelect}
             onClearPreview={onClearPreview}
             onCreatePlaylist={onCreatePlaylist}

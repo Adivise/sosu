@@ -14,7 +14,8 @@ import {
   Plus,
   LucideFileVolume2,
   Gauge,
-  PictureInPicture2
+  PictureInPicture2,
+  Puzzle
 } from 'lucide-react';
 import PlaylistMenu from './PlaylistMenu';
 import './PlayerBar.css';
@@ -42,14 +43,12 @@ const PlayerBar = ({
   playlists,
   onAddToPlaylist,
   eqBands: eqBandsProp,
-  onEqBandsChange: _onEqBandsChange,
-  showEQModal: _showEQModal,
   onOpenEQModal,
   vuEnabled,
-  onOpenBeatmapPreview: _onOpenBeatmapPreview,
   controlsDisabled = false,
   crossfadeDuration = 8,
-  onOpenMiniPlayer = null
+  playerBarActions = [],
+  onInvokeModuleAction = null
 }) => {
   const audioRef = useRef(null);
   const crossfadeActiveRef = useRef(false);
@@ -78,7 +77,6 @@ const PlayerBar = ({
   const [playerMenuReady, setPlayerMenuReady] = useState(false);
   const playlistButtonRef = useRef(null);
   const playerMenuRef = useRef(null);
-  const _playerMenuContainerRef = useRef(null);
 
   // Volume percent tooltip state
   const [showVolumePercent, setShowVolumePercent] = useState(false);
@@ -177,12 +175,8 @@ const PlayerBar = ({
     }
   });
 
-  // Mini VU waveform state/refs
-  const analyserRefs = React.useRef({ left: null, right: null, mix: null, splitter: null, raf: null, ctx: null });
-  const [_leftLevel, setLeftLevel] = useState(0);
-  const [_rightLevel, setRightLevel] = useState(0);
-  const [_rmsDisplay, setRmsDisplay] = useState(0);
-  const lastRmsRef = useRef({ val: 0, lastUpdate: 0 });
+  // Mini VU waveform analyser ref
+  const analyserRefs = React.useRef({ mix: null, ctx: null });
 
 
   // Force re-apply EQ when song changes to ensure filters are applied
@@ -573,183 +567,51 @@ const PlayerBar = ({
     };
   }, []);
 
-  // Setup analyser nodes when useAudioEqualizer signals that AudioContext/source are ready
+  // Setup the mix analyser for the external VU panel.
   useEffect(() => {
     const handle = (ev) => {
+      if (!vuEnabled) {
+        try { analyserRefs.current.mix?.disconnect(); } catch (e) {}
+        analyserRefs.current = { mix: null, ctx: null };
+        return;
+      }
+
+      const { context, source } = ev?.detail || {};
+      if (!context || !source) return;
+
+      try { analyserRefs.current.mix?.disconnect(); } catch (e) {}
       try {
-        if (!vuEnabled) {
-          // If VU is disabled, ensure any existing analyser loops are stopped and disconnected
-          try { if (analyserRefs.current.raf) cancelAnimationFrame(analyserRefs.current.raf); } catch(e) {}
-          try { if (analyserRefs.current.left) analyserRefs.current.left.disconnect(); } catch(e) {}
-          try { if (analyserRefs.current.right) analyserRefs.current.right.disconnect(); } catch(e) {}
-          try { if (analyserRefs.current.splitter) analyserRefs.current.splitter.disconnect(); } catch(e) {}
-          return;
+        if (context.state === 'suspended') {
+          context.resume().catch(() => {});
         }
+      } catch (e) {}
 
-        const { context, source } = ev?.detail || {};
-        if (typeof console !== 'undefined' && console.debug) console.debug('[PlayerBar] received audio-eq-setup', { hasContext: !!context, hasSource: !!source });
-        if (!context || !source) return;
-        try { if (typeof console !== 'undefined' && console.debug) console.debug('[PlayerBar] audio state', { ctxState: context.state, audioReady: audioRef.current?.readyState, audioPaused: audioRef.current?.paused, audioSrc: audioRef.current?.src }); } catch (e) {}
-
-        // Clean previous
-        try {
-          if (analyserRefs.current.raf) cancelAnimationFrame(analyserRefs.current.raf);
-        } catch (e) {}
-        try {
-          if (analyserRefs.current.left) analyserRefs.current.left.disconnect();
-        } catch (e) {}
-        try {
-          if (analyserRefs.current.right) analyserRefs.current.right.disconnect();
-        } catch (e) {}
-        try {
-          if (analyserRefs.current.splitter) analyserRefs.current.splitter.disconnect();
-        } catch (e) {}
-
-        // Create nodes
-        const splitter = context.createChannelSplitter(2);
-        // Ensure audio context is running
-        try { if (context.state === 'suspended') { context.resume().catch(err => console.warn('[PlayerBar] resume ctx failed', err)); } } catch (e) { console.warn('[PlayerBar] ctx resume error', e); }        const analyserL = context.createAnalyser();
-        const analyserR = context.createAnalyser();
-        // A mix analyser that listens to the combined source (works for mono/stereo)
-        const mixAnalyser = context.createAnalyser();
-
-        // Prefer a higher FFT size for better frequency resolution and smoother visuals
-        analyserL.fftSize = 2048;
-        analyserR.fftSize = 2048;
-        mixAnalyser.fftSize = 2048;
-
-        // Slightly higher smoothing to avoid jitter while remaining responsive
-        analyserL.smoothingTimeConstant = 0.12;
-        analyserR.smoothingTimeConstant = 0.12;
-        mixAnalyser.smoothingTimeConstant = 0.12;
-
-        // Connect source -> splitter -> analysers (parallel to existing EQ chain)
-        try { source.connect(splitter); } catch (e) { console.warn('[PlayerBar] source.connect(splitter) failed', e); }
-        try { splitter.connect(analyserL, 0); } catch (e) { console.warn('[PlayerBar] splitter.connect L failed', e); }
-        try { splitter.connect(analyserR, 1); } catch (e) { console.warn('[PlayerBar] splitter.connect R failed', e); }
-        // Also connect source directly to mix analyser (to get a combined waveform)
-        try { source.connect(mixAnalyser); } catch (e) { console.warn('[PlayerBar] source.connect(mixAnalyser) failed', e); }
-
-        analyserRefs.current = { left: analyserL, right: analyserR, mix: mixAnalyser, splitter, raf: null, ctx: context };
-
-        // Notify global listeners (Visualizer components) that analyser is ready
-        try {
-          try { window.__sosu_lastAnalyser = mixAnalyser; } catch (e) {}
-          window.dispatchEvent(new CustomEvent('sosu:analyser-ready', { detail: { analyser: mixAnalyser } }));
-        } catch (e) {}
-
-        const bufL = new Uint8Array(analyserL.fftSize);
-        const bufR = new Uint8Array(analyserR.fftSize);
-        const bufMix = new Uint8Array(analyserRefs.current.mix.fftSize);
-
-        let lastLogAt = 0;
-        const sample = () => {
-          try {
-            // Use the mix analyser for a reliable mono waveform/RMS (works with mono or stereo sources)
-            let rmsL = 0, rmsR = 0;
-            try {
-              const mix = analyserRefs.current.mix;
-              if (mix) {
-                mix.getByteTimeDomainData(bufMix);
-                let sum = 0;
-                let min = 255, max = 0;
-                for (let i = 0; i < bufMix.length; i++) {
-                  const vraw = bufMix[i];
-                  if (vraw < min) min = vraw;
-                  if (vraw > max) max = vraw;
-                  const v = (vraw - 128) / 128;
-                  sum += v * v;
-                }
-                const rms = Math.sqrt(sum / bufMix.length);
-                rmsL = rmsR = rms;
-
-                // Debug: occasionally log buffer range when it's all flat
-                const now = Date.now();
-                if ((max - min) <= 2 && now - lastLogAt > 3000) {
-                  if (typeof console !== 'undefined' && console.debug) console.debug('[PlayerBar] mix analyser flat sample', { min, max, rms, paused: audioRef.current?.paused, ready: audioRef.current?.readyState });
-                  lastLogAt = now;
-                }
-              } else {
-                analyserL.getByteTimeDomainData(bufL);
-                analyserR.getByteTimeDomainData(bufR);
-
-                // compute RMS normalized 0..1
-                let sumL = 0, sumR = 0;
-                for (let i = 0; i < bufL.length; i++) {
-                  const v = (bufL[i] - 128) / 128;
-                  sumL += v * v;
-                }
-                for (let i = 0; i < bufR.length; i++) {
-                  const v = (bufR[i] - 128) / 128;
-                  sumR += v * v;
-                }
-                rmsL = Math.sqrt(sumL / bufL.length);
-                rmsR = Math.sqrt(sumR / bufR.length);
-                // Fallback for mono sources: mirror left into right if right is silent
-                if (rmsR < 0.0005 && rmsL > 0) rmsR = rmsL;
-              }
-            } catch (e) {}
-
-            // Smoothly update state
-            setLeftLevel(prev => prev * 0.75 + rmsL * 0.25);
-            setRightLevel(prev => prev * 0.75 + rmsR * 0.25);
-
-            // Update simple display infrequently to avoid re-renders
-            try {
-              const now = Date.now();
-              lastRmsRef.val = Math.max(rmsL, rmsR);
-              if (now - lastRmsRef.lastUpdate > 250) {
-                try { setRmsDisplay(Math.round(lastRmsRef.val * 100)); } catch (e) {}
-                lastRmsRef.lastUpdate = now;
-              }
-            } catch (e) {}
-
-            // Log once if levels stay zero for a while to help debugging
-            const now2 = Date.now();
-            if (now2 - lastLogAt > 3000) {
-              if (typeof console !== 'undefined' && console.debug) console.debug('[PlayerBar] VU sample', { left: rmsL, right: rmsR });
-              lastLogAt = now2;
-            }
-          } catch (e) { console.warn('[PlayerBar] VU sample failed', e); }
-          analyserRefs.current.raf = requestAnimationFrame(sample);
-        };
-
-        analyserRefs.current.raf = requestAnimationFrame(sample);
-      } catch (e) { console.warn('[PlayerBar] analyser setup failed', e); }
+      const mixAnalyser = context.createAnalyser();
+      mixAnalyser.fftSize = 2048;
+      mixAnalyser.smoothingTimeConstant = 0.12;
+      try {
+        source.connect(mixAnalyser);
+        analyserRefs.current = { mix: mixAnalyser, ctx: context };
+        window.__sosu_lastAnalyser = mixAnalyser;
+        window.dispatchEvent(new CustomEvent('sosu:analyser-ready', { detail: { analyser: mixAnalyser } }));
+      } catch (e) {}
     };
 
     window.addEventListener('sosu:audio-eq-setup', handle);
     return () => {
       window.removeEventListener('sosu:audio-eq-setup', handle);
-      try { if (analyserRefs.current.raf) cancelAnimationFrame(analyserRefs.current.raf); } catch (e) {}
-      try { if (analyserRefs.current.left) analyserRefs.current.left.disconnect(); } catch (e) {}
-      try { if (analyserRefs.current.right) analyserRefs.current.right.disconnect(); } catch (e) {}
-      try { if (analyserRefs.current.splitter) analyserRefs.current.splitter.disconnect(); } catch (e) {}
+      try { analyserRefs.current.mix?.disconnect(); } catch (e) {}
+      analyserRefs.current = { mix: null, ctx: null };
     };
   }, [vuEnabled]);
 
-  // If VU gets enabled after audio setup, re-emit the last setup event
   useEffect(() => {
     if (!vuEnabled) return;
-    try {
-      const ctxInfo = window.__sosu_lastAudioCtxInfo;
-      if (ctxInfo && ctxInfo.context && ctxInfo.source) {
-        window.dispatchEvent(new CustomEvent('sosu:audio-eq-setup', { detail: ctxInfo }));
-      }
-    } catch (e) {}
+    const ctxInfo = window.__sosu_lastAudioCtxInfo;
+    if (ctxInfo?.context && ctxInfo?.source) {
+      window.dispatchEvent(new CustomEvent('sosu:audio-eq-setup', { detail: ctxInfo }));
+    }
   }, [vuEnabled]);
-
-  const _handleSeek = (e) => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const percentage = x / rect.width;
-    const newTime = percentage * duration;
-    audio.currentTime = newTime;
-    onTimeUpdate(newTime);
-  };
 
   const handleProgressMouseDown = (e) => {
     const audio = audioRef.current;
@@ -774,19 +636,6 @@ const PlayerBar = ({
     handleMouseMove(e);
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
-  };
-
-  const _handleVolumeSeek = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const percentage = Math.max(0, Math.min(1, x / rect.width));
-    onVolumeChange(percentage);
-    setIsMuted(false);
-
-    // Show percentage briefly when user clicks on the bar
-    try { clearTimeout(volumeHideTimeoutRef.current); } catch (e) {}
-    setShowVolumePercent(true);
-    volumeHideTimeoutRef.current = setTimeout(() => setShowVolumePercent(false), 800);
   };
 
   const handleVolumeMouseDown = (e) => {
@@ -1054,16 +903,17 @@ const PlayerBar = ({
             >
               <LucideFileVolume2 size={20} fill="EQ" />
             </button>
-            {onOpenMiniPlayer && (
+            {Array.isArray(playerBarActions) && playerBarActions.length > 0 && typeof onInvokeModuleAction === 'function' && playerBarActions.map((act) => (
               <button
+                key={`${act.moduleId}:${act.id}`}
                 className="control-button"
                 style={{ padding: '2px 6px', fontSize: 12, height: 28 }}
-                onClick={onOpenMiniPlayer}
-                title="Open Always-on-Top Mini Player"
+                onClick={() => onInvokeModuleAction(act, currentSong)}
+                title={act.label}
               >
-                <PictureInPicture2 size={18} />
+                {act.icon === 'picture-in-picture-2' ? <PictureInPicture2 size={18} /> : <Puzzle size={18} />}
               </button>
-            )}
+            ))}
 
 
             

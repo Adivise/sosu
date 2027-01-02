@@ -1,6 +1,6 @@
 use rusqlite::{params, Connection};
 use serde_json::{json, Map, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub struct CacheDb {
@@ -9,7 +9,7 @@ pub struct CacheDb {
 }
 
 impl CacheDb {
-    pub fn new(db_path: PathBuf, legacy_json_path: &Path) -> Self {
+    pub fn new(db_path: PathBuf) -> Self {
         let db = Self {
             db_path,
             conn: Mutex::new(None),
@@ -17,20 +17,7 @@ impl CacheDb {
         if let Ok(mut guard) = db.conn.lock() {
             if let Ok(conn) = db.open_fresh() {
                 let _ = Self::init_schema(&conn);
-                let count: i64 = conn
-                    .query_row("SELECT COUNT(*) FROM folders", [], |r| r.get(0))
-                    .unwrap_or(0);
                 *guard = Some(conn);
-                drop(guard);
-
-                // One-time migration from legacy sosu-caches.json if DB is empty
-                if count == 0 && legacy_json_path.exists() {
-                    if let Ok(raw) = std::fs::read_to_string(legacy_json_path) {
-                        if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
-                            let _ = db.save_all_caches(&parsed);
-                        }
-                    }
-                }
             }
         }
         db

@@ -85,36 +85,8 @@ fn resolve_app_data_dir(app: &tauri::App) -> std::path::PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join("sosu"))
 }
 
-fn resolve_standalone_data_dir() -> std::path::PathBuf {
-    if let Some(install_dir) = resolve_install_data_dir() {
-        return install_dir;
-    }
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        return std::path::PathBuf::from(appdata).join("com.adivise.sosu");
-    }
-    std::env::temp_dir().join("sosu")
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|a| a == "--overlay-only") {
-        #[cfg(target_os = "windows")]
-        {
-            let port = args
-                .windows(2)
-                .find(|w| w[0] == "--port")
-                .and_then(|w| w[1].parse::<u16>().ok())
-                .unwrap_or(services::overlay_server::DEFAULT_OVERLAY_PORT);
-            let data_dir = resolve_standalone_data_dir();
-            services::overlay_server::run_standalone_overlay(data_dir.join("sosu-overlays"), port);
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            eprintln!("sosu! overlay server is only supported on Windows.");
-        }
-        return;
-    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
@@ -149,6 +121,13 @@ pub fn run() {
 
             let _ = setup_tray(app);
 
+            // Silently check for module update availability in the background (without auto-installing)
+            let app_handle_modules = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = app_handle_modules.state::<AppState>();
+                let _ = state.module_manager.check_updates_only(None).await;
+            });
+
             if let Some(main_win) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();
                 main_win.on_window_event(move |event| {
@@ -172,13 +151,10 @@ pub fn run() {
             commands::scan::select_osu_folder,
             commands::scan::scan_osu_folder,
             commands::scan::watch_osu_folder,
-            commands::scan::unwatch_osu_folder,
             // Data & Persistence
             commands::data::append_log,
             commands::data::get_user_data,
             commands::data::save_user_data,
-            commands::data::get_preview_data,
-            commands::data::save_preview_data,
             commands::data::get_songs_cache,
             commands::data::save_songs_cache,
             commands::data::search_songs_cache,
@@ -188,58 +164,36 @@ pub fn run() {
             commands::data::save_playlist,
             commands::data::delete_playlist,
             commands::data::import_osu_collections,
-            // Mini Player
-            commands::mini_player::open_mini_player,
-            commands::mini_player::close_mini_player,
-            commands::mini_player::update_mini_player_state,
-            commands::mini_player::get_mini_player_state,
-            commands::mini_player::mini_player_control,
             commands::data::get_song_difficulties,
-            commands::data::read_file,
             // Profiles
             commands::profile::profile_save,
             commands::profile::profile_load,
             commands::profile::profile_delete,
             commands::profile::profile_list,
             // Window & App
-            commands::window::window_minimize,
-            commands::window::window_maximize,
-            commands::window::window_close,
             commands::window::window_set_title,
             commands::window::app_minimize_to_tray,
             commands::window::app_quit,
-            commands::window::app_restart,
             commands::window::app_full_reset,
             commands::window::open_path,
             commands::window::open_external,
-            // Beatmap Preview
-            commands::preview::open_beatmap_player,
-            commands::preview::get_beatmap_data,
-            commands::preview::update_beatmap_player_theme,
-            commands::preview::get_beatmap_player_theme,
-            commands::preview::preview_load_difficulty,
-            // Integrations (Discord + Widget Server + Media Controls + Updater)
+            // Modules
+            commands::modules::modules_list,
+            commands::modules::module_install,
+            commands::modules::module_install_repo,
+            commands::modules::module_list_releases,
+            commands::modules::module_check_updates,
+            commands::modules::module_invoke_action,
+            commands::modules::module_update_playback_state,
+            commands::modules::module_open_dir,
+            commands::modules::module_uninstall,
+            commands::modules::module_service_start,
+            commands::modules::module_service_stop,
+            commands::modules::module_service_status,
+            // Integrations (Discord + Media Controls + Updater + Shortcuts)
             commands::integrations::set_rich_presence,
             commands::integrations::update_media_controls,
-            commands::integrations::check_for_updates,
-            commands::integrations::widget_start_server,
-            commands::integrations::widget_stop_server,
-            commands::integrations::widget_is_running,
-            commands::integrations::widget_get_url,
-            commands::integrations::widget_update_now_playing,
-            commands::integrations::widget_set_version,
-            commands::integrations::clear_all_widgets,
-            // osu! Overlay Server (tosu!-compatible)
-            commands::integrations::overlay_start_server,
-            commands::integrations::overlay_stop_server,
-            commands::integrations::overlay_get_status,
-            commands::integrations::overlay_list_installed,
-            commands::integrations::overlay_list_remote,
-            commands::integrations::overlay_install_remote,
-            commands::integrations::overlay_delete,
-            commands::integrations::clear_all_overlays,
             commands::integrations::ensure_desktop_shortcuts,
-            commands::integrations::create_overlay_shortcut,
         ])
         .run(tauri::generate_context!())
         .expect("error while running sosu tauri application");

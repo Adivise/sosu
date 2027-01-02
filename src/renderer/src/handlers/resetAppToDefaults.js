@@ -28,27 +28,18 @@ const clearLocalStorageKeys = (keys) => {
 
 export const resetSettingsToDefaults = async (deps) => {
   const {
-    electronAPI,
     DEFAULT_EQ_BANDS,
     setVolume,
     setAutoplay,
     setShuffle,
     setRepeat,
-    setPlaylists: _setPlaylists,
-    setOsuFolderPath: _setOsuFolderPath,
     setDiscordRpcEnabled,
-    setWidgetServerEnabled,
-    setOverlayServerEnabled,
     setEqBands,
     setAlbumArtBlur,
     setBlurIntensity,
     setAccentColor,
     setVuEnabled,
     setShowSongBadges,
-    clearRecentlyPlayed: _clearRecentlyPlayed,
-    setFavorites: _setFavorites,
-    clearPlayCounts: _clearPlayCounts,
-    setDurationFilter,
     setMinDurationValue,
     setItemsPerPage,
     setCrossfadeDuration,
@@ -57,31 +48,11 @@ export const resetSettingsToDefaults = async (deps) => {
     setNameFilterMode,
     setScanAllMaps,
     setDedupeTitlesEnabled,
-    setDisplayedSongs: _setDisplayedSongs,
-    setCurrentSong: _setCurrentSong,
-    setIsPlaying: _setIsPlaying,
-    setCurrentTime: _setCurrentTime,
-    setDuration: _setDuration,
-    setSelectedPlaylistId: _setSelectedPlaylistId,
-    setCurrentView: _setCurrentView,
     setCloseToTray,
     setAskBeforeClose
   } = deps || {};
 
   try {
-    if (electronAPI?.widgetIsRunning) {
-      const running = await electronAPI.widgetIsRunning();
-      if (running && electronAPI.widgetStopServer) {
-        await electronAPI.widgetStopServer();
-      }
-    }
-    if (electronAPI?.overlayGetStatus) {
-      const st = await electronAPI.overlayGetStatus();
-      if (st?.running && electronAPI.overlayStopServer) {
-        await electronAPI.overlayStopServer();
-      }
-    }
-
     const keysToClear = [
       'volume',
       'autoplay',
@@ -115,15 +86,12 @@ export const resetSettingsToDefaults = async (deps) => {
     setShuffle?.(DEFAULTS.shuffle);
     setRepeat?.(DEFAULTS.repeat);
     setDiscordRpcEnabled?.(false);
-    setWidgetServerEnabled?.(false);
-    setOverlayServerEnabled?.(false);
     setEqBands?.(DEFAULT_EQ_BANDS);
     setAlbumArtBlur?.(DEFAULTS.albumArtBlur);
     setBlurIntensity?.(DEFAULTS.blurIntensity);
     setAccentColor?.(DEFAULTS.accentColor);
     setShowSongBadges?.(DEFAULTS.showSongBadges);
     setVuEnabled?.(DEFAULTS.vuEnabled);
-    setDurationFilter?.({ min: 0, max: Infinity });
     setMinDurationValue?.(DEFAULTS.minDurationValue);
     setItemsPerPage?.(DEFAULTS.itemsPerPage);
     setCrossfadeDuration?.(DEFAULTS.crossfadeDuration);

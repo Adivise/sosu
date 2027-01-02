@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 
 use rosu_pp::any::DifficultyAttributes;
 use rosu_pp::{Beatmap as RosuBeatmap, Difficulty, Performance};
-use rtosu_dataprovider::beatmap::{
+use sosu_provider::beatmap::{
     BeatmapMode, BeatmapSnapshot, BeatmapStatus, ObjectCounts, StatValue,
 };
-use rtosu_dataprovider::client::{mod_acronyms, ModEntry};
-use rtosu_dataprovider::pp::{DetailedPp, LivePpResult, PpBreakdown};
-use rtosu_dataprovider::v2::{
+use sosu_provider::client::{mod_acronyms, ModEntry};
+use sosu_provider::pp::{DetailedPp, LivePpResult, PpBreakdown};
+use sosu_provider::v2::{
     ComboState, DirectPathState, FilesState, FoldersState, GameState, HealthBarState, HitsState,
     KeyOverlay, KeyOverlayButton, ModsState, OsuStatusState, PerformanceAccuracy, PerformanceState,
     PlayState, RankState, ResultsHitsState, ResultsScreenPp, ResultsScreenState, TosuV2Packet,
@@ -1713,7 +1713,7 @@ impl LazerReader {
                         bpm_min = bpm_common;
                         bpm_max = bpm_common;
                     }
-                    snap.stats.bpm = rtosu_dataprovider::beatmap::BpmStats {
+                    snap.stats.bpm = sosu_provider::beatmap::BpmStats {
                         realtime: bpm_common,
                         common: bpm_common,
                         min: bpm_min,
@@ -1868,7 +1868,7 @@ impl LazerReader {
                 break;
             }
         }
-        self.cached_snapshot.stats.bpm = rtosu_dataprovider::beatmap::BpmStats {
+        self.cached_snapshot.stats.bpm = sosu_provider::beatmap::BpmStats {
             realtime: (base_realtime_bpm * clock_rate).round(),
             common: (cached.bpm_common * clock_rate).round(),
             min: (cached.bpm_min * clock_rate).round(),

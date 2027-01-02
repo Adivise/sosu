@@ -55,38 +55,42 @@ export function installTauriBridge() {
     scanOsuFolder: (folderPath, forceRescan = false, scanAllMaps = false) =>
       invoke('scan_osu_folder', { folderPath, forceRescan, scanAllMaps }),
     watchOsuFolder: (folderPath) => invoke('watch_osu_folder', { folderPath }),
-    unwatchOsuFolder: () => invoke('unwatch_osu_folder'),
     onSongsFolderChanged: (callback) => events.subscribe('songs-folder-changed', callback),
     removeSongsFolderChangedListener: () => events.removeAll('songs-folder-changed'),
-    readFile: (filePath) => invoke('read_file', { filePath }),
 
-    // Beatmap Preview Window
-    openBeatmapPlayer: (folderPath) => invoke('open_beatmap_player', { folderPath }),
-    requestBeatmapData: () => invoke('get_beatmap_data'),
-    onBeatmapData: (callback) => events.subscribe('beatmap-data', callback),
-    previewLoadDifficulty: (folderPath, osuFilename) =>
-      invoke('preview_load_difficulty', { folderPath, osuFilename }),
+    // Modules
+    modulesList: () => invoke('modules_list'),
+    moduleInstall: (moduleId, version = null) => invoke('module_install', { moduleId, version }),
+    moduleInstallRepo: (repo, version = null) => invoke('module_install_repo', { repo, version }),
+    moduleListReleases: (moduleId, forceRefresh = false) =>
+      invoke('module_list_releases', { moduleId, forceRefresh }),
+    moduleCheckUpdates: (moduleId = null) => invoke('module_check_updates', { moduleId }),
+    moduleInvokeAction: (moduleId, actionId, context = null) =>
+      invoke('module_invoke_action', { moduleId, actionId, context }),
+    moduleUpdatePlaybackState: (payload) =>
+      invoke('module_update_playback_state', { payload: payload ?? {} }).catch(() => {}),
+    moduleOpenDir: () => invoke('module_open_dir'),
+    moduleUninstall: (moduleId) => invoke('module_uninstall', { moduleId }),
+    moduleServiceStart: (moduleId, port = null) => invoke('module_service_start', { moduleId, port }),
+    moduleServiceStop: (moduleId) => invoke('module_service_stop', { moduleId }),
+    moduleServiceStatus: (moduleId) => invoke('module_service_status', { moduleId }),
+    onModuleProgress: (callback) => events.subscribe('sosu-module-progress', callback),
+    removeModuleProgressListener: () => events.removeAll('sosu-module-progress'),
+    onModuleWindowClosed: (callback) => events.subscribe('module-window-closed', callback),
+    removeModuleWindowClosedListener: () => events.removeAll('module-window-closed'),
+    onModulePlaybackControl: (callback) => events.subscribe('module-playback-control', callback),
+    removeModulePlaybackControlListener: () => events.removeAll('module-playback-control'),
+
+    // Song Difficulties
     getSongDifficulties: (folderPath, osuFiles) =>
       invoke('get_song_difficulties', { folderPath, osuFiles }),
-    updateBeatmapPlayerTheme: (themeVars) => {
-      invoke('update_beatmap_player_theme', { themeVars }).catch(() => {});
-    },
-    getBeatmapPlayerTheme: () => invoke('get_beatmap_player_theme'),
-    onThemeUpdate: (callback) => events.subscribe('update-theme', callback),
-    onBeatmapPlayerClosed: (callback) => events.subscribe('beatmap-player-closed', callback),
-    removeBeatmapPlayerClosedListener: () => events.removeAll('beatmap-player-closed'),
 
     // Window & App Controls
-    windowMinimize: () => invoke('window_minimize'),
-    windowMaximize: () => invoke('window_maximize'),
-    windowClose: () => invoke('window_close'),
     windowSetTitle: (title) => invoke('window_set_title', { title }),
     appMinimizeToTray: () => invoke('app_minimize_to_tray'),
     appQuit: () => invoke('app_quit'),
-    appRestart: () => invoke('app_restart'),
     appFullReset: () => invoke('app_full_reset'),
     ensureDesktopShortcuts: () => invoke('ensure_desktop_shortcuts'),
-    createOverlayShortcut: () => invoke('create_overlay_shortcut'),
     onAppCloseRequested: (callback) => events.subscribe('app-close-requested', callback),
     removeAppCloseRequestedListener: () => events.removeAll('app-close-requested'),
     onScanProgress: (callback) => events.subscribe('scan-progress', callback),
@@ -95,8 +99,6 @@ export function installTauriBridge() {
     // Persistence
     getUserData: () => invoke('get_user_data'),
     saveUserData: (data) => invoke('save_user_data', { data }),
-    getPreviewData: () => invoke('get_preview_data'),
-    savePreviewData: (data) => invoke('save_preview_data', { data }),
     getSongsCache: () => invoke('get_songs_cache'),
     saveSongsCache: (cache) => invoke('save_songs_cache', { cache }),
     searchSongsCache: (folderPath, query, limit = 200) =>
@@ -126,20 +128,6 @@ export function installTauriBridge() {
     importOsuCollections: (folderPath) =>
       invoke('import_osu_collections', { folderPath: folderPath ?? null }),
 
-    // Mini Player (Always-on-Top)
-    openMiniPlayer: () => invoke('open_mini_player'),
-    closeMiniPlayer: () => invoke('close_mini_player'),
-    updateMiniPlayerState: (payload) =>
-      invoke('update_mini_player_state', { payload: payload ?? {} }).catch(() => {}),
-    getMiniPlayerState: () => invoke('get_mini_player_state'),
-    miniPlayerControl: (action) => invoke('mini_player_control', { action }).catch(() => {}),
-    onMiniPlayerState: (callback) => events.subscribe('mini-player-state', callback),
-    removeMiniPlayerStateListener: () => events.removeAll('mini-player-state'),
-    onMiniPlayerControl: (callback) => events.subscribe('mini-player-control', callback),
-    removeMiniPlayerControlListener: () => events.removeAll('mini-player-control'),
-    onMiniPlayerClosed: (callback) => events.subscribe('mini-player-closed', callback),
-    removeMiniPlayerClosedListener: () => events.removeAll('mini-player-closed'),
-
     // Profiles
     profileSave: (profileName, profileData) =>
       invoke('profile_save', { profileName, profileData }),
@@ -154,36 +142,14 @@ export function installTauriBridge() {
       invoke('update_media_controls', { payload: payload ?? {} }).catch(() => {}),
     onMediaControl: (callback) => events.subscribe('media-control', callback),
     removeMediaControlListener: () => events.removeAll('media-control'),
-    checkForUpdates: () => invoke('check_for_updates'),
     openExternal: (url) => invoke('open_external', { url }),
     openPath: (targetPath) => invoke('open_path', { targetPath }),
-
-    // Widget Server
-    widgetStartServer: (port = 3737) => invoke('widget_start_server', { port }),
-    widgetStopServer: () => invoke('widget_stop_server'),
-    widgetIsRunning: () => invoke('widget_is_running'),
-    widgetGetUrl: () => invoke('widget_get_url'),
-    widgetUpdateNowPlaying: (data) => {
-      invoke('widget_update_now_playing', { data: data ?? null }).catch(() => {});
-    },
-    widgetSetVersion: (version) => invoke('widget_set_version', { version }),
-    clearAllWidgets: () => invoke('clear_all_widgets'),
-
-    // osu! Overlay Server (tosu!-compatible, independent from Widget Server)
-    overlayStartServer: (port = 24050) => invoke('overlay_start_server', { port }),
-    overlayStopServer: () => invoke('overlay_stop_server'),
-    overlayGetStatus: () => invoke('overlay_get_status'),
-    overlayListInstalled: () => invoke('overlay_list_installed'),
-    overlayListRemote: () => invoke('overlay_list_remote'),
-    overlayInstallRemote: (slug) => invoke('overlay_install_remote', { slug }),
-    overlayDelete: (slug) => invoke('overlay_delete', { slug }),
-    clearAllOverlays: () => invoke('clear_all_overlays'),
 
     // Logging
     appendLog: (msg) => invoke('append_log', { msg }),
   };
 
-  // Mirror renderer console output to sosu-logs.txt, matching preload.js
+  // Mirror renderer console output to sosu-logs.txt.
   try {
     const origLog = console.log.bind(console);
     const origWarn = console.warn.bind(console);

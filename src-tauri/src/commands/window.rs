@@ -8,31 +8,6 @@ use tauri_plugin_opener::OpenerExt;
 use crate::state::AppState;
 
 #[tauri::command]
-pub fn window_minimize(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.minimize();
-    }
-}
-
-#[tauri::command]
-pub fn window_maximize(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        if w.is_maximized().unwrap_or(false) {
-            let _ = w.unmaximize();
-        } else {
-            let _ = w.maximize();
-        }
-    }
-}
-
-#[tauri::command]
-pub fn window_close(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.close();
-    }
-}
-
-#[tauri::command]
 pub fn window_set_title(app: AppHandle, title: Option<String>) -> Value {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title(&title.unwrap_or_else(|| "sosu".to_string()));
@@ -59,23 +34,16 @@ pub fn app_quit(app: AppHandle, state: State<'_, AppState>) -> Value {
 }
 
 #[tauri::command]
-pub fn app_restart(app: AppHandle, state: State<'_, AppState>) -> Value {
-    state.is_quitting.store(true, Ordering::SeqCst);
-    app.restart();
-}
-
-#[tauri::command]
 pub async fn app_full_reset(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     let paths = state.paths.clone();
 
-    for label in ["mini-player", "beatmap-player"] {
-        if let Some(w) = app.get_webview_window(label) {
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("module-") {
             let _ = w.close();
         }
     }
 
-    state.widget_server.lock().await.stop().await;
-    state.overlay_server.lock().await.stop().await;
+    state.module_server.lock().await.stop_all_services();
     state
         .folder_watcher
         .lock()
@@ -86,21 +54,11 @@ pub async fn app_full_reset(app: AppHandle, state: State<'_, AppState>) -> Resul
         .lock()
         .map_err(|e| format!("Failed to stop Discord Rich Presence: {}", e))?
         .destroy();
-    if let Ok(mut d) = state.beatmap_data.write() {
-        *d = None;
-    }
-    if let Ok(mut t) = state.beatmap_theme.write() {
-        *t = None;
-    }
-    if let Ok(mut m) = state.mini_player_state.write() {
-        *m = None;
-    }
+    state.module_server.lock().await.clear_playback_state();
     state.cache_db.clear_all()?;
 
     for path in [
         &paths.user_data_file,
-        &paths.songs_cache_file,
-        &paths.preview_data_file,
         &paths.logs_file,
         &paths.desktop_shortcuts_marker_file,
     ] {
@@ -108,8 +66,8 @@ pub async fn app_full_reset(app: AppHandle, state: State<'_, AppState>) -> Resul
     }
     for path in [
         &paths.thumbs_dir,
-        &paths.widget_themes_dir,
-        &paths.overlays_dir,
+        &paths.modules_dir,
+        &paths.module_data_dir,
         &paths.profiles_dir,
         &paths.playlists_dir,
     ] {

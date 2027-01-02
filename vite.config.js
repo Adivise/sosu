@@ -42,8 +42,6 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       input: {
         index: resolve(__dirname, 'src/renderer/index.html'),
-        beatmapPlayer: resolve(__dirname, 'src/renderer/beatmap-player.html'),
-        miniPlayer: resolve(__dirname, 'src/renderer/mini-player.html'),
       },
     },
   },

@@ -15,7 +15,8 @@ const ContextMenu = React.memo(({
   handleOpenFolder,
   handleAddArtistToFilter,
   handleOpenDetails,
-  handleOpenPreview: _handleOpenPreview
+  moduleActions = [],
+  onInvokeModuleAction = null
 }) => {
   if (!menuContainerEl) return null;
 
@@ -88,21 +89,29 @@ const ContextMenu = React.memo(({
           <UserX size={14} className="menu-icon" /> Add to Artist Filter
         </button>
 
-        {song?.source !== 'osu-lazer' && (
-          <>
-            <div className="context-menu-sep" />
-            <button
-              className="context-menu-item context-menu-item-preview"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (typeof _handleOpenPreview === 'function') _handleOpenPreview(song);
-              }}
-              disabled={typeof _handleOpenPreview !== 'function'}
-            >
-              <PlayCircle size={14} className="menu-icon" /> Preview Beatmap
-            </button>
-          </>
-        )}
+        {Array.isArray(moduleActions) && moduleActions.length > 0 && typeof onInvokeModuleAction === 'function' && (() => {
+          const visibleActions = moduleActions.filter(
+            (act) => !(act.requiresFolder && song?.source === 'osu-lazer')
+          );
+          if (visibleActions.length === 0) return null;
+          return (
+            <>
+              <div className="context-menu-sep" />
+              {visibleActions.map((act) => (
+                <button
+                  key={`${act.moduleId}:${act.id}`}
+                  className="context-menu-item context-menu-item-preview"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onInvokeModuleAction(act, song);
+                  }}
+                >
+                  <PlayCircle size={14} className="menu-icon" /> {act.label}
+                </button>
+              ))}
+            </>
+          );
+        })()}
 
         <button
           className="context-menu-item"

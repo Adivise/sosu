@@ -1,6 +1,6 @@
 [package]
 name = "sosu"
-version = "3.0.1"
+version = "3.1.0"
 description = "A modern, feature-rich music player for osu! beatmaps"
 authors = ["Adivise"]
 license = "Apache-2.0"
@@ -25,20 +25,20 @@ tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "net", "ti
 rayon = "1"
 walkdir = "2"
 lofty = "0.22"
-base64 = "0.22"
 urlencoding = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 axum = { version = "0.8", features = ["ws"] }
 tower-http = { version = "0.6", features = ["cors"] }
-futures-util = "0.3"
 discord-rich-presence = "0.2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 souvlaki = "0.8"
 raw-window-handle = "0.6"
 notify = "7"
-rtosu-dataprovider = { path = "vendor/rtosu-dataprovider" }
+sosu-provider = { git = "https://github.com/Adivise/sosu-provider.git", tag = "v1.0.10" }
 rosu-pp = { version = "5.0.4", package = "rosu-pp-gemini" }
 
 [profile.release]

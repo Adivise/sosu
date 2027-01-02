@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { RotateCcw, Trash2, AlertTriangle } from 'lucide-react';
 
 const ResetSettingsTab = ({
@@ -10,15 +10,6 @@ const ResetSettingsTab = ({
   const [pendingAction, setPendingAction] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
-  const [overlaySupported, setOverlaySupported] = useState(true);
-
-  useEffect(() => {
-    window.electronAPI?.overlayGetStatus?.()
-      .then((st) => {
-        if (st && st.supported === false) setOverlaySupported(false);
-      })
-      .catch(() => {});
-  }, []);
 
   const runConfirmedAction = async () => {
     if (!pendingAction || isRunning) return;
@@ -26,21 +17,7 @@ const ResetSettingsTab = ({
     setStatusMessage(null);
     const action = pendingAction;
     try {
-      if (action.id === 'clear-widgets') {
-        const result = await window.electronAPI?.clearAllWidgets?.();
-        if (result?.success) {
-          setStatusMessage({ type: 'success', text: 'All widgets cleared successfully.' });
-        } else {
-          setStatusMessage({ type: 'error', text: 'Error clearing widgets: ' + (result?.error || 'Unknown error') });
-        }
-      } else if (action.id === 'clear-overlays') {
-        const result = await window.electronAPI?.clearAllOverlays?.();
-        if (result?.success) {
-          setStatusMessage({ type: 'success', text: 'All overlays cleared successfully.' });
-        } else {
-          setStatusMessage({ type: 'error', text: 'Error clearing overlays: ' + (result?.error || 'Unknown error') });
-        }
-      } else if (action.id === 'clear-cache') {
+      if (action.id === 'clear-cache') {
         setPendingAction(null);
         if (onClearCache) onClearCache();
         onClose?.();
@@ -82,52 +59,6 @@ const ResetSettingsTab = ({
         >
           {statusMessage.text}
         </div>
-      )}
-
-      {/* CLEAR WIDGETS SECTION */}
-      <div className="settings-section settings-card danger-zone">
-        <h3 className="settings-section-title danger">Clear Widgets</h3>
-        <p className="settings-section-sub danger">Remove all downloaded widget themes (default theme will remain).</p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className="settings-button danger"
-            onClick={() =>
-              setPendingAction({
-                id: 'clear-widgets',
-                title: 'Clear Widgets',
-                message: 'Delete all downloaded widget themes? The default theme will remain. This action cannot be undone.',
-                confirmLabel: 'Clear Widgets',
-              })
-            }
-          >
-            <Trash2 size={16} /> Clear Widgets
-          </button>
-        </div>
-      </div>
-
-      {/* CLEAR OVERLAYS SECTION (Windows only) */}
-      {overlaySupported && (
-      <div className="settings-section settings-card danger-zone">
-        <h3 className="settings-section-title danger">Clear Overlays</h3>
-        <p className="settings-section-sub danger">Remove all installed osu! overlays from the overlays folder.</p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className="settings-button danger"
-            onClick={() =>
-              setPendingAction({
-                id: 'clear-overlays',
-                title: 'Clear Overlays',
-                message: 'Delete all installed overlays? You can reinstall them anytime from Browse Overlays. This action cannot be undone.',
-                confirmLabel: 'Clear Overlays',
-              })
-            }
-          >
-            <Trash2 size={16} /> Clear Overlays
-          </button>
-        </div>
-      </div>
       )}
 
       {/* CLEAR CACHE SECTION */}
@@ -177,7 +108,7 @@ const ResetSettingsTab = ({
       {/* FULL RESET SECTION */}
       <div className="settings-section settings-card danger-zone">
         <h3 className="settings-section-title danger">Full Reset</h3>
-        <p className="settings-section-sub danger">Clear everything: settings, playlists, favorites, cache, widgets, overlays, and profiles.</p>
+        <p className="settings-section-sub danger">Clear everything: settings, playlists, favorites, cache, modules, and profiles.</p>
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
@@ -186,7 +117,7 @@ const ResetSettingsTab = ({
               setPendingAction({
                 id: 'reset-full',
                 title: 'Full Reset',
-                message: 'Delete ALL local data, settings, playlists, favorites, cache, widgets, overlays, and profiles? This action cannot be undone.',
+                message: 'Delete ALL local data, settings, playlists, favorites, cache, modules, and profiles? This action cannot be undone.',
                 confirmLabel: 'Full Reset',
               })
             }

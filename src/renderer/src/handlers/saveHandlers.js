@@ -1,4 +1,4 @@
-export const buildLastPlayedSong = ({ currentSong, includeMode }) => {
+const buildLastPlayedSong = ({ currentSong, includeMode }) => {
   if (!currentSong) return null;
   const payload = {
     id: currentSong.id,
@@ -21,8 +21,6 @@ export const buildUserDataPayload = ({
   // playlists are now stored separately on disk; ignore whatever value is passed
   osuFolderPath,
   discordRpcEnabled,
-  widgetServerEnabled,
-  overlayServerEnabled,
   vuEnabled,
   minDurationValue,
   itemsPerPage,
@@ -60,8 +58,6 @@ export const buildUserDataPayload = ({
     repeat,
     osuFolderPath,
     discordRpcEnabled,
-    widgetServerEnabled,
-    overlayServerEnabled,
     vuEnabled,
     minDurationValue,
     itemsPerPage,

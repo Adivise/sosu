@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=sosu! Overlays
-Comment=Launch the sosu! overlay server
-Exec=sosu --overlay-only
-Icon=com.adivise.sosu
-Terminal=false
-Categories=AudioVideo;Player;Audio;

@@ -1,6 +1,6 @@
 import { DEFAULT_EQ_BANDS } from '../components/eqConstants';
 
-// Normalize saved EQ data to current band layout (supports migration from older 10-band data)
+// Normalize saved EQ data to the current band layout
 export function normalizeEqBands(bands) {
   if (!Array.isArray(bands)) return DEFAULT_EQ_BANDS;
   const byFreq = new Map(

@@ -256,32 +256,6 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
     return result;
   }, [scanAllMaps, _attachProgressListener, loading, clearScanProgressListener, onRestorePendingSong]);
 
-  const selectFolder = useCallback(async () => {
-    if (!window.electronAPI) {
-      alert('Electron API not available. Please run this app in Electron.');
-      return null;
-    }
-
-    setLoading(true);
-    try {
-      const folderPath = await window.electronAPI.selectOsuFolder();
-      if (!folderPath) {
-        setLoading(false);
-        return null;
-      }
-      // if same folder, no need to rescan
-      if (folderPath === osuFolderPath) {
-        setLoading(false);
-        return folderPath;
-      }
-
-      await loadSongs(folderPath);
-      return folderPath;
-    } finally {
-      setLoading(false);
-    }
-  }, [osuFolderPath, loadSongs]);
-
   const clearSongsCache = useCallback(async (overrideScanAllMaps = null) => {
     if (!osuFolderPath) return;
     const scanFlag = overrideScanAllMaps === null ? scanAllMaps : overrideScanAllMaps;
@@ -312,16 +286,6 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
     }
   }, [osuFolderPath, scanAllMaps, clearScanProgressListener, _attachProgressListener]);
 
-  const removeFolder = useCallback(() => {
-    setOsuFolderPath(null);
-    setSongs([]);
-    setSongDurations({});
-    try { localStorage.removeItem('osuFolderPath'); } catch (e) {}
-  }, []);
-
-  const clearPlayCounts = useCallback(() => setPlayCounts({}), [setPlayCounts]);
-  const clearRecentlyPlayed = useCallback(() => setRecentlyPlayed([]), [setRecentlyPlayed]);
-
   return {
     songs,
     setSongs,
@@ -333,15 +297,9 @@ export default function useSongs({ scanAllMaps, onRestorePendingSong } = {}) {
     loadingProgress,
     loadSongs,
     clearSongsCache,
-    selectFolder,
-    removeFolder,
     // playback related
     playCounts,
-    setPlayCounts,
     recentlyPlayed,
-    setRecentlyPlayed,
-    notifyPlayback,
-    clearPlayCounts,
-    clearRecentlyPlayed
+    notifyPlayback
   };
 }
