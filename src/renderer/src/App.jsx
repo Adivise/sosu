@@ -1060,17 +1060,19 @@ function App() {
   // Track playback history for previous button (works regardless of shuffle)
   const playbackHistoryRef = useRef([]);
 
-  // Generate shuffle order when shuffle is enabled
+  // Generate shuffle order when shuffle is enabled (do not reset on every song change)
+  const currentSongIdRef = useRef(null);
+  currentSongIdRef.current = currentSong?.id ?? null;
   useEffect(() => {
     if (shuffle && songs.length > 0) {
-      const order = buildShuffleOrderHelper({ songs, currentSongId: currentSong?.id });
+      const order = buildShuffleOrderHelper({ songs, currentSongId: currentSongIdRef.current });
       setShuffleOrder(order);
       shuffleHistoryRef.current = [];
     } else {
       setShuffleOrder([]);
       shuffleHistoryRef.current = [];
     }
-  }, [shuffle, songs.length, currentSong?.id]);
+  }, [shuffle, songs.length]);
 
   // Add current song to shuffle history when it changes
   useEffect(() => {

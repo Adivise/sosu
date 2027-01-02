@@ -2,7 +2,7 @@ use axum::body::Bytes;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
-use axum::http::{header, StatusCode, Uri};
+use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
@@ -590,6 +590,7 @@ async fn handle_broadcast(
 async fn handle_fallback(
     ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     State(state): State<HostedState>,
+    headers: HeaderMap,
     uri: Uri,
 ) -> Response {
     let raw_path = uri.path();
@@ -608,8 +609,12 @@ async fn handle_fallback(
                 .into_response();
         }
         if let Some(tx) = state.channels.get(path).or_else(|| state.channels.get(raw_path)).cloned() {
+            let referer = headers
+                .get(header::REFERER)
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string());
             return ws
-                .on_upgrade(move |socket| serve_channel_ws(socket, state, tx))
+                .on_upgrade(move |socket| serve_channel_ws(socket, state, tx, referer))
                 .into_response();
         }
         return StatusCode::NOT_FOUND.into_response();
@@ -838,6 +843,7 @@ async fn serve_channel_ws(
     mut socket: WebSocket,
     state: HostedState,
     tx: broadcast::Sender<String>,
+    referer: Option<String>,
 ) {
     state.clients.fetch_add(1, Ordering::Relaxed);
     let mut rx = tx.subscribe();
@@ -857,7 +863,19 @@ async fn serve_channel_ws(
             msg = socket.recv() => {
                 match msg {
                     Some(Ok(Message::Text(text))) => {
-                        let _ = tx.send(text.to_string());
+                        let raw = text.as_str();
+                        if let Some(arg) = raw.strip_prefix("getSettings:") {
+                            let reply = build_overlay_settings_reply(
+                                &state.data_dir,
+                                arg,
+                                referer.as_deref(),
+                            );
+                            if socket.send(Message::Text(reply.into())).await.is_err() {
+                                break;
+                            }
+                        } else if serde_json::from_str::<Value>(raw).is_ok() {
+                            let _ = tx.send(raw.to_string());
+                        }
                     }
                     Some(Ok(Message::Ping(p))) => {
                         let _ = socket.send(Message::Pong(p)).await;
@@ -869,6 +887,74 @@ async fn serve_channel_ws(
         }
     }
     state.clients.fetch_sub(1, Ordering::Relaxed);
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(val) = u8::from_str_radix(hex, 16) {
+                    out.push(val);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn extract_slug_from_referer(referer: &str) -> Option<String> {
+    let after_scheme = referer.split_once("://").map(|(_, rest)| rest).unwrap_or(referer);
+    let (_, path_part) = after_scheme.split_once('/')?;
+    let path_only = path_part.split(['?', '#']).next().unwrap_or("");
+    let first = path_only.split('/').find(|s| !s.is_empty())?;
+    Some(percent_decode(first))
+}
+
+fn build_overlay_settings_reply(data_dir: &Path, arg: &str, referer: Option<&str>) -> String {
+    let decoded = percent_decode(arg.trim().trim_matches('/'));
+    let slug = if !decoded.is_empty() && decoded != "undefined" && decoded != "null" {
+        Some(decoded)
+    } else {
+        referer.and_then(extract_slug_from_referer)
+    };
+
+    let mut map = serde_json::Map::new();
+    if let Some(slug) = slug {
+        let candidates = [
+            format!("overlays/{slug}/settings.json"),
+            format!("{slug}/settings.json"),
+        ];
+        for rel in &candidates {
+            if let Some(path) = safe_join_inside(data_dir, rel) {
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&content) {
+                        for item in items {
+                            if let (Some(id), Some(val)) = (
+                                item.get("uniqueID").and_then(|v| v.as_str()),
+                                item.get("value"),
+                            ) {
+                                map.insert(id.to_string(), val.clone());
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    json!({
+        "command": "getSettings",
+        "message": Value::Object(map)
+    })
+    .to_string()
 }
 
 fn default_osu_packet() -> Value {
@@ -1035,5 +1121,39 @@ mod tests {
         };
         let res = start_hosted_server(deps, &cfg, Some(0)).await;
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn build_overlay_settings_reply_reads_settings_from_referer_when_undefined() {
+        let tmp = std::env::temp_dir().join(format!(
+            "sosu_settings_reply_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(tmp.join("overlays/SunLite")).unwrap();
+        std::fs::write(
+            tmp.join("overlays/SunLite/settings.json"),
+            r#"[
+                {"uniqueID": "header_theme", "type": "header"},
+                {"uniqueID": "Theme", "type": "options", "value": "Holo"},
+                {"uniqueID": "ShowPP", "type": "checkbox", "value": true}
+            ]"#,
+        )
+        .unwrap();
+
+        let reply = build_overlay_settings_reply(
+            &tmp,
+            "undefined",
+            Some("http://localhost:24050/SunLite/"),
+        );
+        let parsed: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(parsed["command"], "getSettings");
+        assert_eq!(parsed["message"]["Theme"], "Holo");
+        assert_eq!(parsed["message"]["ShowPP"], true);
+        assert!(parsed["message"].get("header_theme").is_none());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

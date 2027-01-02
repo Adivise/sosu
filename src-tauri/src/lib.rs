@@ -128,6 +128,45 @@ pub fn run() {
                 let _ = state.module_manager.check_updates_only(None).await;
             });
 
+            // Check for app updates on startup and ask the user before downloading/installing
+            if !cfg!(debug_assertions) {
+                let app_handle_updater = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+                    use tauri_plugin_updater::UpdaterExt;
+                    if let Ok(updater) = app_handle_updater.updater() {
+                        if let Ok(Some(update)) = updater.check().await {
+                            let msg = format!(
+                                "A new version of sosu! (v{}) is available (current: v{}).\n\nDownload and install now?",
+                                update.version, update.current_version
+                            );
+                            let (tx, rx) = tokio::sync::oneshot::channel();
+                            app_handle_updater
+                                .dialog()
+                                .message(msg)
+                                .title("Update Available")
+                                .kind(MessageDialogKind::Info)
+                                .buttons(MessageDialogButtons::OkCancelCustom(
+                                    "Update".to_string(),
+                                    "Cancel".to_string(),
+                                ))
+                                .show(move |confirmed| {
+                                    let _ = tx.send(confirmed);
+                                });
+                            if rx.await.unwrap_or(false)
+                                && update.download_and_install(|_, _| {}, || {}).await.is_ok()
+                            {
+                                app_handle_updater
+                                    .state::<AppState>()
+                                    .is_quitting
+                                    .store(true, Ordering::SeqCst);
+                                app_handle_updater.restart();
+                            }
+                        }
+                    }
+                });
+            }
+
             if let Some(main_win) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();
                 main_win.on_window_event(move |event| {

@@ -56,6 +56,15 @@ const PlayerBar = ({
   const fadeInRafRef = useRef(null);
   const fadeOutRafRef = useRef(null);
   const outgoingAudioRef = useRef(null);
+  const outgoingCleanupRef = useRef(null);
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
+  const onPlayPauseRef = useRef(onPlayPause);
+  onPlayPauseRef.current = onPlayPause;
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  onTimeUpdateRef.current = onTimeUpdate;
+  const onDurationChangeRef = useRef(onDurationChange);
+  onDurationChangeRef.current = onDurationChange;
   const volumeRef = useRef(volume);
   const isMutedRef = useRef(false);
   const crossfadeDurationRef = useRef(Number(crossfadeDuration) || 0);
@@ -204,12 +213,18 @@ const PlayerBar = ({
       clearInterval(fadeOutRafRef.current);
       fadeOutRafRef.current = null;
     }
+    if (outgoingCleanupRef.current) {
+      try { outgoingCleanupRef.current(); } catch (_) {}
+      outgoingCleanupRef.current = null;
+    }
     if (outgoingAudioRef.current) {
-      try {
-        outgoingAudioRef.current.pause();
-        outgoingAudioRef.current.src = '';
-      } catch (_) {}
+      const el = outgoingAudioRef.current;
       outgoingAudioRef.current = null;
+      try {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      } catch (_) {}
     }
   };
 
@@ -274,10 +289,10 @@ const PlayerBar = ({
       if (pendingSeekTimeRef.current !== null && audio.currentTime < 0.5) {
         return;
       }
-      onTimeUpdate(audio.currentTime);
+      onTimeUpdateRef.current(audio.currentTime);
     };
     const updateDuration = () => {
-      onDurationChange(audio.duration);
+      onDurationChangeRef.current(audio.duration);
       if (pendingSeekTimeRef.current !== null && audio.readyState >= 1) {
         const target = pendingSeekTimeRef.current;
         const maxTime = Number.isFinite(audio.duration) && audio.duration > 0 ? Math.max(0, audio.duration - 0.25) : target;
@@ -285,7 +300,7 @@ const PlayerBar = ({
         pendingSeekTimeRef.current = null;
         try {
           audio.currentTime = clamped;
-          onTimeUpdate(clamped);
+          onTimeUpdateRef.current(clamped);
         } catch (_) {}
       }
     };
@@ -297,10 +312,10 @@ const PlayerBar = ({
         audio.play();
       } else if (autoplay) {
         // Autoplay: go to next song (works with shuffle)
-        onNext();
+        onNextRef.current();
       } else {
         // No repeat, no autoplay: just stop playing
-        onPlayPause();
+        onPlayPauseRef.current();
       }
     };
 
@@ -312,6 +327,7 @@ const PlayerBar = ({
         autoplay &&
         !repeat &&
         !audio.paused &&
+        audio.readyState >= 2 &&
         Number.isFinite(audio.duration) &&
         audio.duration > cfSec + 1
       ) {
@@ -332,9 +348,14 @@ const PlayerBar = ({
 
           const fadeOutMs = Math.max(300, remaining * 1000);
           let started = false;
+          const detachListeners = () => {
+            outgoing.removeEventListener('canplay', beginOverlap);
+            outgoing.removeEventListener('error', handleOutgoingError);
+          };
           const beginOverlap = () => {
             if (started || outgoingAudioRef.current !== outgoing) return;
             started = true;
+            detachListeners();
             try { outgoing.currentTime = audio.currentTime; } catch (_) {}
             outgoing.play().catch(() => {});
             const startTs = Date.now();
@@ -350,17 +371,21 @@ const PlayerBar = ({
                 stopOutgoingAudio();
               }
             }, 30);
-            onNext();
+            onNextRef.current();
           };
+          const handleOutgoingError = () => {
+            if (started || outgoingAudioRef.current !== outgoing) return;
+            started = true;
+            stopOutgoingAudio();
+            onNextRef.current();
+          };
+          outgoingCleanupRef.current = detachListeners;
 
           if (outgoing.readyState >= 2) {
             beginOverlap();
           } else {
             outgoing.addEventListener('canplay', beginOverlap, { once: true });
-            outgoing.addEventListener('error', () => {
-              stopOutgoingAudio();
-              onNext();
-            }, { once: true });
+            outgoing.addEventListener('error', handleOutgoingError, { once: true });
           }
         }
       }
@@ -375,7 +400,7 @@ const PlayerBar = ({
       audio.removeEventListener('loadedmetadata', updateDuration);
       audio.removeEventListener('ended', handleEnded);
     };
-  }, [onTimeUpdate, onDurationChange, onNext, repeat, autoplay, onPlayPause, crossfadeDuration]);
+  }, [repeat, autoplay, crossfadeDuration]);
 
   // Track the last song to detect song changes vs play/pause
   const lastSongRef = useRef(null);
